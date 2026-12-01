@@ -1,0 +1,71 @@
+site_name: privchk
+site_description: Report-only Linux & Windows privilege-escalation enumeration — flagged-only, prioritised by exploitability, zero dependencies, no network from the target.
+repo_url: https://github.com/imhasin/LocalPrivEsc
+repo_name: imhasin/LocalPrivEsc
+theme:
+  name: material
+  icon:
+    repo: fontawesome/brands/github
+    logo: material/shield-search
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: red
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: red
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - navigation.tracking
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+    - toc.follow
+markdown_extensions:
+  - abbr
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+      line_spans: __span
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.mark
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+plugins:
+  - search
+nav:
+  - Home: index.md
+  - Linux manual: linux.md
+  - Windows manual: windows.md
+  - Recipes: recipes.md
+  - Methodology: methodology.md
+  - Benchmark: benchmark.md
