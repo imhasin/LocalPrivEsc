@@ -126,17 +126,17 @@ function Show-Block {
 }
 function Test-WritableDir {
   param([string]$Path)
-  if (-not (Test-Path $Path)) { return $false }
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
   try {
     $probe = Join-Path $Path ("._wtest_{0}.tmp" -f [guid]::NewGuid().ToString('N'))
     [IO.File]::WriteAllText($probe, 'x')
-    Remove-Item $probe -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
     return $true
   } catch { return $false }
 }
 function Test-WritableFile {
   param([string]$Path)
-  if (-not (Test-Path $Path -PathType Leaf)) { return $false }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
   try {
     $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::ReadWrite)
     $fs.Close()
@@ -146,9 +146,9 @@ function Test-WritableFile {
 # Does $Account (or a group it is a member of) have modify/write rights via the ACL, without opening the file (for paths we don't want to touch, e.g. services still running)
 function Test-AclWritable {
   param([string]$Path)
-  if (-not (Test-Path $Path)) { return $false }
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
   try {
-    $acl = Get-Acl -Path $Path -ErrorAction Stop
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
     $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $sids = @($me.User.Value) + ($me.Groups | ForEach-Object { $_.Value })
     foreach ($ace in $acl.Access) {
@@ -181,9 +181,9 @@ function Test-AclWritable {
 # named broad groups specifically, not just "can the current token do it".
 function Test-AclReadable {
   param([string]$Path, [string[]]$Principals = @('Everyone','*Users*','Authenticated Users','BUILTIN\Users'))
-  if (-not (Test-Path $Path)) { return $false }
+  if (-not (Test-Path -LiteralPath $Path)) { return $false }
   try {
-    $acl = Get-Acl -Path $Path -ErrorAction Stop
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
     foreach ($ace in $acl.Access) {
       if ($ace.AccessControlType -ne 'Allow') { continue }
       $idVal = $ace.IdentityReference.Value
@@ -989,6 +989,10 @@ if (-not $SummaryOnly) {
 $elapsedSec = [int]((Get-Date) - $Script:StartTime).TotalSeconds
 [void]$reportLines.Add("Done (${elapsedSec}s). Manual follow-ups: winPEAS/Seatbelt/PowerUp cross-check, accesschk.exe for ACL confirmation, WES-NG for kernel-level CVEs.")
 
+# Strip control characters (ESC, BEL, CR...) from every output line: file names, history lines,
+# registry values etc. are attacker-influenced and must not inject VT escape sequences into the
+# console (Windows Terminal / VT-enabled conhost honour them) or the saved report.
+$reportLines = @($reportLines | ForEach-Object { $_ -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '' })
 foreach ($line in $reportLines) {
   $color = 'Gray'; $bg = $null
   if ($line -match '^\s*\[CRIT\]') { $color = 'White'; $bg = 'DarkRed' }
@@ -1007,6 +1011,6 @@ foreach ($line in $reportLines) {
   } else { Write-Output $line }
 }
 if ($OutFile) {
-  $reportLines -join "`r`n" | Out-File -FilePath $OutFile -Encoding UTF8
+  $reportLines -join "`r`n" | Out-File -LiteralPath $OutFile -Encoding UTF8
   Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
 }
