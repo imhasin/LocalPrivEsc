@@ -672,7 +672,11 @@ chk_services() {
   for d in $UD; do
     [ -d "$d" ] || continue
     find "$d" \( -name '*.service' -o -name '*.timer' -o -name '*.socket' -o -name '*.path' \) 2>/dev/null | while IFS= read -r u; do
-      wr "$u" && finding CRIT "systemd unit $u is WRITABLE" "" "Change ExecStart=; restart (sudo systemctl restart ...) or wait for reboot/timer"
+      # A masked unit is a symlink to /dev/null (a world-writable char device), so -w is
+      # true for it even though writing there is a no-op, not a privesc. Require a regular
+      # file (after symlink resolution): that still catches a unit symlinked to a writable
+      # real file, but drops the /dev/null masks that produced a wall of false CRITs.
+      [ -f "$u" ] && wr "$u" && finding CRIT "systemd unit $u is WRITABLE" "" "Change ExecStart=; restart (sudo systemctl restart ...) or wait for reboot/timer"
     done
     grep -r -H -E '^(ExecStart|ExecStartPre|ExecStartPost|ExecStop|ExecReload)=' "$d" 2>/dev/null | while IFS= read -r l; do
       unit=${l%%:*}; cmd=${l#*:}; cmd=${cmd#*=}
