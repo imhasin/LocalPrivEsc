@@ -24,6 +24,9 @@
   (Named Verbose2 because -Verbose is a reserved common parameter under [CmdletBinding()];
   use -v as the short form.)
 
+.PARAMETER NoColor
+  Disable coloured output (default: colour on). Use when piping to a file or a log.
+
 .PARAMETER OutFile
   Also save a plain-text copy of the report to this path.
 
