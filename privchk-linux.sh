@@ -56,7 +56,8 @@ case $WATCH in ''|*[!0-9]*) echo "-w needs a number" >&2; exit 2 ;; esac
 # ----------------------------------------------------------------- setup
 umask 077
 START_TS=$(date +%s 2>/dev/null)
-T=$(mktemp -d 2>/dev/null) || { T=/tmp/privchk.$$; mkdir -p "$T" || exit 1; }
+# fallback: no -p, so an existing (possibly attacker-planted) dir or symlink makes mkdir fail
+T=$(mktemp -d 2>/dev/null) || { T=/tmp/privchk.$$.$(date +%s 2>/dev/null); mkdir -m 700 "$T" || exit 1; }
 trap 'rm -rf "$T"' EXIT
 trap 'exit 130' INT TERM
 BODY=$T/body; FINDINGS=$T/findings; : > "$BODY"; : > "$FINDINGS"
@@ -104,7 +105,10 @@ section() {
   printf '[*] %s\n' "$1" >&2
   printf '\n%s %s %s\n' "$C_SEC" "$1" "$C_RST" >> "$BODY"
 }
-note() { printf '  %s\n' "$*" >> "$BODY"; }
+# strip C0 control chars (ESC, BEL, CR, ...; tab/newline kept) from enumerated data: file names,
+# cron lines, history files etc. are writable by other users and must not inject terminal escapes
+scrub() { tr -d '\000-\010\013-\037\177'; }
+note() { printf '  %s\n' "$*" | scrub >> "$BODY"; }
 # auto-derive a search/reference link when none was given explicitly:
 # CVE ids -> NVD; otherwise nothing (GTFOBins links are already inline in the hint text)
 autolink() {
@@ -113,7 +117,7 @@ autolink() {
 }
 # finding SEV "title" "detail (multi-line ok)" "why / what to try" ["search/reference link"]
 finding() {
-  _s=$1; _t=$2; _d=$3; _h=$4; _lk=$5
+  _s=$1; _t=$(printf '%s' "$2" | scrub); _d=$(printf '%s' "$3" | scrub); _h=$(printf '%s' "$4" | scrub); _lk=$5
   [ -z "$_lk" ] && _lk=$(autolink "$_t" "$_h")
   _tc=$(printf '%s' "$_t" | tr '\t\n' '  '); _hc=$(printf '%s' "$_h" | tr '\t\n' '  '); _lkc=$(printf '%s' "$_lk" | tr '\t\n' '  ')
   printf '%s\t%s\t%s\t%s\t%s\n' "$_s" "$SECTION" "$_tc" "$_hc" "$_lkc" >> "$FINDINGS"
@@ -124,7 +128,7 @@ finding() {
 }
 # show "label"  (stdin = lines; printed truncated, nothing if empty)
 show() {
-  _f=$T/show.$$; cat > "$_f"
+  _f=$T/show.$$; scrub > "$_f"
   [ -s "$_f" ] || return 0
   printf '  %s%s%s\n' "$C_BLD" "$1" "$C_RST" >> "$BODY"
   _n=$(wc -l < "$_f" | tr -d ' ')
@@ -318,8 +322,8 @@ chk_system() {
   [ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null)" = 0 ] && \
     finding LOW "ptrace_scope = 0 (any process of same uid can be ptraced)" "" "Inject into own-uid processes (e.g. a shell holding a sudo timestamp / creds in memory)"
   { try env | grep -i -E 'pass|pwd|secret|token|api[_-]?key|credential|aws_|ssh_auth' | sed 's/=.*/=<value hidden: see: env>/' ; } | show "Env vars with secret-like names"
-  try env | grep -i -E '^[A-Za-z_]*(pass|pwd|secret|token|api[_-]?key|credential)[A-Za-z_]*=' >/dev/null && \
-    finding MED "Secret-like environment variables present" "$(try env | grep -i -E '^[A-Za-z_]*(pass|pwd|secret|token|api[_-]?key|credential)[A-Za-z_]*=' | head -n 10)" "Try them as passwords for other users / services"
+  try env | grep -v '^PRIVCHK_' | grep -i -E '^[A-Za-z_]*(pass|pwd|secret|token|api[_-]?key|credential)[A-Za-z_]*=' >/dev/null && \
+    finding MED "Secret-like environment variables present" "$(try env | grep -v '^PRIVCHK_' | grep -i -E '^[A-Za-z_]*(pass|pwd|secret|token|api[_-]?key|credential)[A-Za-z_]*=' | head -n 10)" "Try them as passwords for other users / services"
   # tools available (for compiling / transferring)
   _tools=""
   for t in gcc cc make python python2 python3 perl ruby php lua node nc ncat netcat socat wget curl ssh scp tftp ftp base64 xxd openssl sqlite3 git docker mysql psql; do
@@ -333,7 +337,8 @@ chk_sudo() {
   section "2. Sudo / doas rights"
   if ! has sudo; then note "sudo not installed"; else
     if [ -n "$PRIVCHK_SUDOPASS" ]; then
-      SUDOOUT=$(printf '%s\n' "$PRIVCHK_SUDOPASS" | sudo -S -l 2>&1 </dev/null)
+      # password goes in on stdin (never argv); the old '</dev/null' here overrode the pipe
+      SUDOOUT=$(printf '%s\n' "$PRIVCHK_SUDOPASS" | sudo -S -p '' -l 2>&1)
       note "sudo -l run using password from PRIVCHK_SUDOPASS"
     else
       SUDOOUT=$(sudo -n -l 2>&1 </dev/null)
