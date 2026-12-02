@@ -958,7 +958,7 @@ chk_creds() {
     else note "history file readable: $f (${sz}B, nothing obvious)"; fi
   done
   # SSH material
-  find /home /root /etc /opt /var /srv /mnt /tmp /media -maxdepth 6 -type f \( -name 'id_rsa*' -o -name 'id_dsa*' -o -name 'id_ecdsa*' -o -name 'id_ed25519*' -o -name '*.pem' -o -name '*.ppk' -o -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name '*.kdbx' -o -name '*.ovpn' \) ! -name '*.pub' 2>/dev/null | while IFS= read -r f; do
+  find /home /root /etc /opt /var /srv /mnt /tmp /media -maxdepth 6 -type f \( -name '*id_rsa*' -o -name '*id_dsa*' -o -name '*id_ecdsa*' -o -name '*id_ed25519*' -o -name '*.pem' -o -name '*.ppk' -o -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name '*.kdbx' -o -name '*.ovpn' \) ! -name '*.pub' 2>/dev/null | while IFS= read -r f; do
     [ -r "$f" ] || continue
     if grep -q -E 'PRIVATE KEY' "$f" 2>/dev/null; then
       own=$(ls -l "$f" 2>/dev/null | awk '{print $3}')

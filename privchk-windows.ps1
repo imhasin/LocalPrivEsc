@@ -1160,10 +1160,16 @@ if ($Json) {
     generated_at   = $genTs
     findings       = $findingsOut
   }
-  $json = ConvertTo-Json -InputObject $doc -Depth 8
-  Write-Output $json
+  # NOT $json: PowerShell variables are case-insensitive, so that would assign into the [switch]$Json
+  # parameter and the document would collapse to the string "True".
+  $jsonText = ConvertTo-Json -InputObject $doc -Depth 8
+  Write-Output $jsonText
   if ($OutFile) {
-    $json | Out-File -LiteralPath $OutFile -Encoding UTF8
+    # BOM-free UTF-8: Windows PowerShell 5.1's "Out-File -Encoding UTF8" prepends a BOM, which
+    # strict JSON parsers (Python's json, jq) reject. Resolve the path against the PowerShell
+    # location, not .NET's process cwd, which can differ.
+    $outPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+    [System.IO.File]::WriteAllText($outPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
     Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
   }
 }

@@ -45,14 +45,16 @@ sh bench/run_bench.sh         # builds both images, runs all four tools, writes 
   fraction of the false-positive noise.
 - **privchk is not the top-recall scanner.** linPEAS edges it by one vector. They tie on the
   hardest cases, and **one vector — a readable root SSH-key backup in `/opt/keys` — was missed by
-  all four tools.** privchk also only *surfaced* (did not flag) the password-in-history vector.
+  all four tools.** *(Since fixed in privchk: the key search only matched names
+  starting with `id_rsa`, and the backup is `root_id_rsa`. The table is from the original run.)* privchk also only *surfaced* (did not flag) the password-in-history vector.
 - **LinEnum** surfaces a lot but flags little at its own tier (5/15); **lse** is thorough but slow
   and the noisiest after linPEAS relative to what it flags.
 
 ## Limits
 
 - The lab is **synthetic and Linux-only**. A real host has stranger files and more vectors than 15.
-- **`privchk-windows.ps1` is not benchmarked here** — there was no comparable seeded Windows lab
-  in-environment, so its coverage is untested against winPEAS / Seatbelt / PrivescCheck.
+- **`privchk-windows.ps1` is not benchmarked here.** CI now runs it against a seeded Windows
+  runner (7 planted vectors, PowerShell 5.1 and 7), which tests detection. It still has no
+  head-to-head with winPEAS, Seatbelt or PrivescCheck.
 - Timing is from one sandbox, not a dedicated rig; treat the ratios, not the absolute seconds, as
   the result.
