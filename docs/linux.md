@@ -91,6 +91,30 @@ into another one of them. Severity tiers map to lowercase: `CRIT→critical`, `H
 "no dependencies" promise as the rest of the script. `-o FILE` saves the same JSON to `FILE`
 (mode 0600, same as the text report). If both `-j` and `-r` are given, `-j` wins.
 
+Example document (the Windows script emits the same shape):
+
+```json
+{
+  "schema_version": "1.0",
+  "tool": "privchk-linux",
+  "tool_version": "2.2.0",
+  "target": "host01",
+  "generated_at": "2026-01-01T00:00:00Z",
+  "findings": [
+    {
+      "target": "host01",
+      "finding_type": "sudo-nopasswd-all",
+      "severity": "critical",
+      "evidence": "(ALL) NOPASSWD: ALL",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "description": "sudo: (ALL) NOPASSWD: ALL",
+      "recommendation": "sudo su -  /  sudo /bin/bash  -> root immediately",
+      "metadata": { "section": "2. Sudo / doas rights", "reference": "" }
+    }
+  ]
+}
+```
+
 ### `-r` / `--report` — Markdown findings report
 
 ```sh
@@ -116,7 +140,7 @@ rules, instead of stopping at a password prompt.
 
 ```
 ----------------------------------------------------------------------
-  privchk-linux v2.1  -  lowpriv@host  -  Tue Dec  1 18:14:57 UTC 2026
+  privchk-linux v2.2.0  -  lowpriv@host  -  Tue Dec  1 18:14:57 UTC 2026
 ----------------------------------------------------------------------
 Report-only: nothing was modified or exploited. Severity = how directly usable the finding is.
 Legend: [CRIT] near-certain  [HIGH] strong lead  [MED ] worth a look  [LOW ] context  [INFO] fact

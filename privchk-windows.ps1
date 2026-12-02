@@ -77,7 +77,7 @@ $SummaryOnly = -not $Verbose2
 
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
-$Script:Version = '2.2'
+$Script:Version = '2.2.0'
 $Script:MaxOut = if ($Full) { [int]::MaxValue } else { 150 }
 $Script:Findings = New-Object System.Collections.ArrayList
 $Script:Body = New-Object System.Text.StringBuilder

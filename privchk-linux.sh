@@ -11,7 +11,7 @@
 #
 # Usage: sh privchk-linux.sh [-h] [-n] [-d] [-F] [-v] [-w SECS] [-o FILE]
 
-VERSION="2.1"
+VERSION="2.2.0"
 
 # ----------------------------------------------------------------- options
 # Default output is FLAGGED-ONLY (the priority summary). Pass -v for full detail too.
