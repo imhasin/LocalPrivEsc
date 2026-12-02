@@ -91,7 +91,7 @@ try {
   }
   if ($fail) {
     Write-Host '  finding titles in the report:'
-    $doc.findings | ForEach-Object { Write-Host "    - [$($_.finding_type)] $($_.title)" }
+    $doc.findings | ForEach-Object { Write-Host "    - [$($_.finding_type)] $($_.description)" }
   }
 } finally {
   Write-Host '[*] removing planted vectors'
