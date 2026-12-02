@@ -42,7 +42,16 @@ jobs:
         run: |
           for s in dash "bash --posix" "busybox sh"; do
             echo "== $s"
-            $s ./privchk-linux.sh -j -n 2>/dev/null | python3 tests/validate_schema.py - privchk-linux
+            $s ./privchk-linux.sh -j -n 2>/dev/null > out.json
+            if ! python3 tests/validate_schema.py out.json privchk-linux; then
+              # show the lines around the parse error so a shell-specific escaping bug is visible
+              python3 -c "import json,sys
+          t=open('out.json',encoding='utf-8',errors='replace').read()
+          try: json.loads(t)
+          except json.JSONDecodeError as e:
+              ls=t.splitlines(); print('\\n'.join(repr(l) for l in ls[max(0,e.lineno-12):e.lineno+3]))"
+              exit 1
+            fi
           done
       - name: busybox userland (Alpine)
         run: |
