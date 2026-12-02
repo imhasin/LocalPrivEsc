@@ -228,6 +228,8 @@ ftype() {
     "Cron ("*"which YOU can write"*)                     echo cron-target-writable ;;
     "Cron ("*"references missing"*)                      echo cron-missing-target-writable-dir ;;
     "Cron ("*"references writable dir"*)                 echo cron-writable-dir-reference ;;
+    "Cron ("*"relative command"*)                        echo cron-relative-command ;;
+    "Cron script"*"cleartext credential"*)               echo cron-script-cleartext-credential ;;
     sudo:*NOPASSWD*ALL*)                                 echo sudo-nopasswd-all ;;
     sudo:*)                                              echo sudo-rule ;;
     "sudo rule has SETENV"*)                             echo sudo-setenv ;;
@@ -253,6 +255,8 @@ ftype() {
     *"Secret-like"*)                                      echo secret-like-value ;;
     *"ssh-agent socket"*)                                echo ssh-agent-socket-accessible ;;
     *"Repository metadata dir"*)                          echo repo-metadata-dir ;;
+    *"Credentials in a git remote URL"*)                  echo git-remote-url-credentials ;;
+    *"own mail spool mentions credentials"*)              echo own-mail-credential ;;
     *"Services bound to loopback"*)                      echo loopback-only-service ;;
     *"MySQL/MariaDB"*"no password"*)                      echo mysql-no-auth ;;
     *"PostgreSQL"*"no password"*|*"PostgreSQL"*"no authentication"*) echo postgres-no-auth ;;
@@ -795,14 +799,27 @@ chk_cron() {
         elif [ ! -e "$tok" ] && [ -d "$(dirname "$tok")" ] && wr "$(dirname "$tok")"; then finding HIGH "Cron ($cf) references missing $tok in writable dir" "$l" "Create $tok yourself"
         elif [ -d "$tok" ] && wr "$tok"; then finding MED "Cron ($cf) references writable dir $tok" "$l" "If files in it are executed/archived by root, plant one"
         fi
+        # a cron script you can only READ still often hands you a cleartext credential on a
+        # command line (mysqldump -p..., PGPASSWORD=, sshpass -p, curl -u u:p) - a direct reuse win
+        if [ -f "$tok" ] && [ -r "$tok" ]; then
+          cc=$(grep -I -i -E -m3 '(^|[[:space:]])-p[^[:space:]=-][^[:space:]]{2,}|--password[=[:space:]]|sshpass[[:space:]]+-p|PGPASSWORD=[^[:space:]]|curl[^\n]*[[:space:]]-u[[:space:]]*[^[:space:]]+:' "$tok" 2>/dev/null | cut -c1-200)
+          [ -n "$cc" ] && finding HIGH "Cron script $tok (run by root) has a cleartext credential" "$cc" "Reuse the password for that service/user (password reuse against root and local accounts)"
+        fi
       done
       case $l in
         *tar*\**|*rsync*\**|*chown*\**|*chmod*\**|*7z*\**|*zip*\**) finding HIGH "Wildcard (*) in cron job using tar/rsync/chown/chmod/7z/zip ($cf)" "$l" "Wildcard injection: create files named like options, e.g. '--checkpoint=1' '--checkpoint-action=exec=sh x.sh' (tar)" ;;
         *\**) finding MED "Wildcard (*) in cron command ($cf)" "$l" "Check whether file names in that dir are attacker-controllable" ;;
       esac
-      # relative commands: first token of command w/o slash
-      first=$(printf '%s' "$l" | awk '{ if ($1 ~ /^(@|[0-9*\/,-])/) { n=($1 ~ /^@/)?2:6; if ("'"$cf"'" !~ /crontabs|spool\/cron/) n++; } print $n }' 2>/dev/null)
-      : "$first"
+      # relative commands: first token of the command field (not starting with '/').
+      # A root cron that runs a bare name resolves it through the cron PATH -> if any PATH dir is
+      # writable (flagged above), that bare name is hijackable. (crontab/cron.d have a user field
+      # before the command; user spools do not.)
+      first=$(printf '%s' "$l" | awk '{ if ($1 ~ /^(@|[0-9*\/,-])/) { n=($1 ~ /^@/)?2:6; if ("'"$cf"'" !~ /crontabs|spool\/cron/) n++; print $n } }' 2>/dev/null)
+      case $first in
+        /*|''|'['|'('|.|test|cd|exec|if|for|while|then|do|echo|true|false|:) : ;;  # absolute / shell construct / handled elsewhere
+        *=*) : ;;                                                                          # env assignment, not a command
+        *) finding HIGH "Cron ($cf) runs relative command '$first' (resolved via \$PATH)" "$l" "Root runs a bare command name: if any dir in the cron PATH is writable (see PATH findings), drop a '$first' there" ;;
+      esac
     done
   done
   # periodic dirs
@@ -999,20 +1016,39 @@ chk_creds() {
   while IFS= read -r f; do
     [ -r "$f" ] || continue
     [ -d "$f" ] && { finding LOW "Repository metadata dir: $f" "" "git log -p / git show / git config (creds in history, remotes)  (git-dumper if web)"; continue; }
-    # only report those that actually contain secret-like content (but all are listed in the section below)
-    m=$(grep -I -i -E -m4 '(pass(word|wd)?|pwd|secret|token|api[_-]?key|DB_(PASS|USER)|auth)[^=:]{0,20}[=:][[:space:]]*[^[:space:]]+' "$f" 2>/dev/null | cut -c1-200)
+    # only report those that actually contain secret-like content (but all are listed in the section below).
+    # The separator class covers key=val, key: val, PHP define('KEY','val') (comma) and YAML/array 'KEY => val'.
+    m=$(grep -I -i -E -m4 '(pass(word|wd)?|pwd|secret|token|api[_-]?key|DB_(PASS|USER)|auth)[^=:,>]{0,20}[=:,>][[:space:]]*['"'"'"]?[^[:space:],;'"'"'"]{2,}' "$f" 2>/dev/null | cut -c1-200)
     if [ -n "$m" ]; then
       sev=MED; case $f in /etc/*|/var/www/*|/opt/*|/srv/*|/home/*|/root/*|/var/backups/*) sev=HIGH ;; esac
       finding "$sev" "Readable file with credential-like content: $f" "$m" "Try these as passwords for local users, root, DB, services (password reuse)"
     fi
   done < "$T/credfiles"
   [ -s "$T/credfiles" ] && show "Config / credential-type files found (readable ones are checked for secrets above)" < "$T/credfiles"
+  # .git is a directory, so the -type f find above can't see it; scan for repos separately and
+  # pull creds out of a remote URL (https://user:pass@host) - a one-line read that's a direct reuse win.
+  find /home /root /opt /srv /var/www /var/lib /usr/local /mnt /tmp -maxdepth 6 -type d -name .git 2>/dev/null | head -n 40 | while IFS= read -r g; do
+    [ -r "$g/config" ] || continue
+    gu=$(grep -I -i -E -m4 'url[[:space:]]*=[[:space:]]*[a-z][a-z0-9+.-]*://[^/@[:space:]]+:[^/@[:space:]]+@' "$g/config" 2>/dev/null | cut -c1-200)
+    if [ -n "$gu" ]; then finding HIGH "Credentials in a git remote URL: $g/config" "$gu" "Reuse user:pass for the host and for local accounts / other services (password reuse)"
+    else note "git repo: $g (git log -p / git config for creds in history/remotes)"; fi
+  done
   # backups / old files
   ffind -type f \( -name '*.bak' -o -name '*.old' -o -name '*.orig' -o -name '*.save' -o -name '*.sql' -o -name '*.sql.gz' -o -name '*.dump' -o -name '*.backup' -o -name '*.bkp' -o -name '*~' -o -name '*.swp' -o -name '*.zip' -o -name '*.tar' -o -name '*.tar.gz' -o -name '*.tgz' -o -name '*.7z' -o -name '*.rar' -o -name '*.gpg' -o -name '*.kdb' \) \
       -readable 2>/dev/null | grep -v -E '^/(usr/(lib|share|src|include)|lib|var/lib/(dpkg|apt|snapd|flatpak)|opt/.*/node_modules|snap)/|python[0-9.]*/(site|dist)-packages' | head -n 100 | show "Readable backup / archive / dump files outside system lib dirs"
-  # mail
+  # mail — another user's spool is worth a look; your OWN spool is too when it mentions a
+  # credential (temp password / reset mail is a classic lab lateral step), but staying quiet
+  # otherwise so an empty personal mailbox isn't noise.
   for m in /var/mail /var/spool/mail; do
-    [ -d "$m" ] && find "$m" -type f 2>/dev/null | while IFS= read -r f; do [ -r "$f" ] && [ "$f" != "$m/$ME" ] && finding MED "Mail spool readable: $f" "" "Password resets, internal notes"; done
+    [ -d "$m" ] && find "$m" -type f 2>/dev/null | while IFS= read -r f; do
+      [ -r "$f" ] || continue
+      if [ "$f" = "$m/$ME" ]; then
+        mh=$(grep -I -i -E -m4 '(pass(word|wd)?|pwd|secret|token|credential|temporary|reset|login)' "$f" 2>/dev/null | cut -c1-200)
+        [ -n "$mh" ] && finding MED "Your own mail spool mentions credentials: $f" "$mh" "Read it in full (mutt/cat): temp passwords, resets, internal notes"
+      else
+        finding MED "Mail spool readable: $f" "" "Password resets, internal notes"
+      fi
+    done
   done
   # databases (sqlite)
   ffind -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) -readable 2>/dev/null | grep -v -E '^/(usr|lib|var/lib/(dpkg|apt|snapd|mlocate|plocate|fwupd|PackageKit)|snap|etc/ssl)/|/(\.cache|\.mozilla|\.config/(google|chromium))/' | head -n 40 | show "Readable sqlite/db files (sqlite3 file .dump)"
