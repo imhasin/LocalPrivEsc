@@ -1,4 +1,5 @@
 site_name: privchk
+site_url: https://imhasin.github.io/LocalPrivEsc/
 site_description: Report-only Linux & Windows privilege-escalation enumeration — flagged-only, prioritised by exploitability, zero dependencies, no network from the target.
 repo_url: https://github.com/imhasin/LocalPrivEsc
 repo_name: imhasin/LocalPrivEsc
@@ -69,3 +70,7 @@ nav:
   - Recipes: recipes.md
   - Methodology: methodology.md
   - Benchmark: benchmark.md
+  - Output format: output.md
+  - Known limits: limits.md
+  - Development: development.md
+  - Changelog: https://github.com/imhasin/LocalPrivEsc/blob/main/CHANGELOG.md

@@ -133,6 +133,6 @@ ProgramFiles (section 5 — a burst of file-open events).
   is the authoritative cross-check for an exotic nested-group grant.
 
 !!! warning "No head-to-head benchmark"
-    The [benchmark](benchmark.md) covers `privchk-linux.sh` only — there was no comparable seeded
-    Windows lab available when it was built, so the Windows coverage here is untested against
-    winPEAS / Seatbelt / PrivescCheck.
+    The [benchmark](benchmark.md) covers `privchk-linux.sh` only. CI runs `privchk-windows.ps1`
+    against a seeded Windows runner (see [Development](development.md)), which tests detection,
+    but its coverage has not been compared with winPEAS, Seatbelt or PrivescCheck.

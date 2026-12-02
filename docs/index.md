@@ -43,6 +43,10 @@ No install, no dependencies. Copy the single file you need and run it.
 - **[Recipes](recipes.md)** — copy-paste one-liners grouped by engagement task.
 - **[Methodology](methodology.md)** — which flag when, and how the scripts fit a real engagement.
 - **[Benchmark](benchmark.md)** — how privchk-linux scores against linPEAS / LinEnum / lse.
+- **[Output format](output.md)** — the findings table, the full-detail block, JSON and Markdown.
+- **[Known limits](limits.md)** — what the severity ratings and CVE checks can and cannot tell you.
+- **[Development](development.md)** — tests and CI.
+- **[Changelog](https://github.com/imhasin/LocalPrivEsc/blob/main/CHANGELOG.md)** — every release and what changed.
 
 ## Reading the output
 

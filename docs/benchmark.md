@@ -28,6 +28,8 @@ Reproduce:
 sh bench/run_bench.sh         # builds both images, runs all four tools, writes bench/results.json
 ```
 
+The scores are in [`bench/results.json`](https://github.com/imhasin/LocalPrivEsc/blob/main/bench/results.json). Re-running needs docker, or the `benchmark` input on the CI workflow.
+
 ## Results (seeded lab)
 
 | Tool | Flagged at top tier | Surfaced | Clean-box noise | Runtime | Output lines |
@@ -46,7 +48,7 @@ sh bench/run_bench.sh         # builds both images, runs all four tools, writes 
 - **privchk is not the top-recall scanner.** linPEAS edges it by one vector. They tie on the
   hardest cases, and **one vector — a readable root SSH-key backup in `/opt/keys` — was missed by
   all four tools.** *(Since fixed in privchk: the key search only matched names
-  starting with `id_rsa`, and the backup is `root_id_rsa`. The table is from the original run.)* privchk also only *surfaced* (did not flag) the password-in-history vector.
+  starting with `id_rsa`, and the backup is `root_id_rsa`. The table is from the original run, and with the fix privchk should surface 15/15 on a re-run.)* privchk also only *surfaced* (did not flag) the password-in-history vector.
 - **LinEnum** surfaces a lot but flags little at its own tier (5/15); **lse** is thorough but slow
   and the noisiest after linPEAS relative to what it flags.
 
