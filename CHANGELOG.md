@@ -6,6 +6,30 @@ All notable changes to privchk are recorded here. Format follows
 
 ## [Unreleased]
 
+### Added (privchk-linux.sh)
+A live-lab evaluation against OSCP-style privesc writeups found privchk strong on
+sudo/SUID/caps/groups/sockets but blind to file-based credential discovery and PATH/process
+vectors. Closing those blind spots (all low-noise — verified no new findings on a clean control):
+- **Credentials in a `.git` remote URL** — `.git` is a directory, so the old `-type f` config
+  scan never saw it; repos are now scanned separately and `https://user:pass@host` is pulled out
+  of `.git/config` (`git-remote-url-credentials`).
+- **PHP `define()` / `,` / `=>` credential forms** — the config-file secret grep only matched
+  `key=value`/`key: value`, so `define('DB_PASSWORD', '...')` in `wp-config.php` and YAML/array
+  `KEY => value` slipped past. The separator class now covers them.
+- **Cleartext password on a command line inside a readable root cron script** —
+  `mysqldump -p…`, `PGPASSWORD=…`, `sshpass -p`, `curl -u u:p` in a cron-run script are surfaced
+  even when the script is only readable (`cron-script-cleartext-credential`). The flag-matcher is
+  anchored so long options like `--path` on stock scripts (e2scrub_all) are not misread.
+- **Relative command in a root cron** — a bare command name run by root cron resolves through the
+  cron `PATH`; this is now flagged (`cron-relative-command`), pairing with the existing writable-
+  cron-PATH-dir check to spot PATH hijacks. (Replaces a block that computed the value and discarded it.)
+- **Your own mail spool** — `/var/mail/$USER` is now read when it mentions a credential (temp
+  password / reset mail is a classic lab step), instead of being skipped (`own-mail-credential`).
+
+### Added (benchmark)
+- `bench/oscp-lab/` + `bench/oscp-vectors.tsv` — the 30-vector OSCP-style live lab (Docker,
+  seeded + clean control) used for the evaluation above; the canonical corpus for these checks.
+
 ## [2.2.0] - 2026-12-02
 
 Minor release. New output formats and fixes; every existing flag and the default human table
