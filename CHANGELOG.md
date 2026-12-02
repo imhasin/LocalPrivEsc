@@ -6,6 +6,42 @@ All notable changes to privchk are recorded here. Format follows
 ## [Unreleased]
 
 ### Added
+- **Shared finding-schema JSON** — `-j`/`--json` (Linux) and `-Json`/`-j` (Windows) emit ONE JSON
+  document (`schema_version "1.0"`) on stdout instead of the human table: `tool`, `tool_version`,
+  `target`, `generated_at`, and a `findings[]` array (`target`/`finding_type`/`severity`/
+  `evidence`/`timestamp`/`description`/`recommendation`/`metadata`). This is the shape shared
+  verbatim across imhasin's `privchk-*`/companion tools, so output can be piped/chained. Every
+  check still runs regardless - this only changes the output format, same as `-v`. Linux: pure
+  POSIX `sh`/`awk` (a small hand-written JSON-string-escaping helper, `json_esc()` - no `jq`/
+  `python` dependency, keeping the "no dependencies" promise). Windows: built from an array of
+  `[ordered]` hashtables serialised with the built-in `ConvertTo-Json` (needs PowerShell 3.0+;
+  every other flag, including `-Report`, still works on 2.0). Both scripts derive a
+  `finding_type` slug per finding (e.g. `sudo-nopasswd-all`, `suid-gtfobins`, `cron-writable`,
+  `writable-service-binary`) from the check that fired, falling back to a generic slug of the
+  finding's title when nothing more specific matches.
+- **Markdown findings report** — `-r`/`--report` (Linux) and `-Report`/`-r` (Windows) emit the
+  same findings as Markdown instead of the human table, grouped by severity with one heading per
+  finding (target/section/severity/type/evidence/recommendation/reference) - meant to be pasted
+  directly into a SysReptor finding or an Obsidian vault note.
+- **Noise/visibility guidance** — `-h`/`-?` on both scripts, and `docs/linux.md`/`docs/windows.md`/
+  README, now flag which checks are quiet (plain reads of normal files) vs. more likely to trip
+  host-based logging/EDR (any `sudo`/`whoami /priv` invocation, reading `/etc/shadow`/registry
+  hives, the full-disk SUID/capability or broad ACL/service walk, `-d`/`-Deep`'s recursive
+  content grep, `-w`'s repeated process-polling). Documentation only - no new throttling/blocking
+  logic, these are local enumeration scripts, not network tools.
+- `tests/validate_schema.py` and `tests/test_json_schema.sh` - no-docker schema-shape checks for
+  `-j`/`--json` output; `tests/run_integration.sh` additionally validates `-j`/`-r` against the
+  seeded Docker lab's planted vectors.
+
+### Fixed
+- `privchk-linux.sh`'s internal findings record was tab-delimited and read back with `IFS="\t"`/
+  `awk -F'\t'`; POSIX `read`/`awk` treat a run of IFS-*whitespace* characters (space/tab/newline)
+  as a single delimiter and silently drop empty fields between them, so any finding with an
+  empty field (e.g. no hint) ahead of a non-empty one (e.g. an auto-derived CVE link) could
+  misalign that row's columns. Switched the record delimiter to the ASCII Unit Separator
+  (0x1F) - not whitespace, and already guaranteed absent from every field since `scrub()`
+  deletes it - which preserves empty fields correctly. No change to the human-readable table's
+  output.
 - **Benchmark harness** (`bench/`) — a reproducible, seeded privesc lab (`bench/lab/`: Ubuntu
   22.04 with 15 planted vectors + a clean control) plus a runner (`run_bench.sh`), a tier-aware
   scorer (`score.py`) and committed results (`results.json`, `raw/`). `privchk-linux.sh` is scored

@@ -5,7 +5,7 @@ no dependencies, no network calls at runtime. Default output is **flagged-only**
 always runs regardless of verbosity — `-v` only changes what is *printed*, never what is collected.
 
 ```sh
-sh privchk-linux.sh [-h] [-n] [-c] [-d] [-F] [-v] [-w SECS] [-o FILE]
+sh privchk-linux.sh [-h] [-n] [-c] [-d] [-F] [-v] [-w SECS] [-o FILE] [-j] [-r]
 ```
 
 ## Flags
@@ -75,6 +75,34 @@ sh privchk-linux.sh -o /tmp/privchk.txt
 
 Writes the report to `FILE` as well as stdout, with colour stripped.
 
+### `-j` / `--json` — shared finding-schema JSON
+
+```sh
+sh privchk-linux.sh -j
+sh privchk-linux.sh --json -o findings.json
+```
+
+Emits ONE JSON document on stdout instead of the human table: `schema_version`, `tool`,
+`tool_version`, `target`, `generated_at`, and a `findings` array — one object per finding with
+`target`/`finding_type`/`severity`/`evidence`/`timestamp`/`description`/`recommendation`/
+`metadata`. This is the same shape shared across imhasin's tools, so output can be piped/chained
+into another one of them. Severity tiers map to lowercase: `CRIT→critical`, `HIGH→high`,
+`MED→medium`, `LOW→low`, `INFO→info`. No `jq`/`python` dependency — pure POSIX `sh`/`awk`, same
+"no dependencies" promise as the rest of the script. `-o FILE` saves the same JSON to `FILE`
+(mode 0600, same as the text report). If both `-j` and `-r` are given, `-j` wins.
+
+### `-r` / `--report` — Markdown findings report
+
+```sh
+sh privchk-linux.sh -r
+sh privchk-linux.sh --report -o findings.md
+```
+
+Emits Markdown on stdout instead of the human table — one `###` heading per finding, grouped
+under a `##` heading per severity tier, with target/section/severity/type/evidence/
+recommendation/reference bullet points. Meant to be pasted straight into a SysReptor finding or
+an Obsidian vault note.
+
 ### `PRIVCHK_SUDOPASS` — known-password `sudo -l`
 
 ```sh
@@ -122,6 +150,19 @@ Legend: [CRIT] near-certain  [HIGH] strong lead  [MED ] worth a look  [LOW ] con
 | 9 | Containers / virtualisation / cloud | Docker/LXC/K8s indicators, reachable `docker.sock`, service-account tokens, `NoNewPrivs`/seccomp, cloud CLI configs |
 | 10 | Installed software | privesc-relevant package versions, `/opt` and `/usr/local` custom binaries |
 | 11 | Advanced / edge cases | `core_pattern` pipe abuse, `modprobe_path`, writable `binfmt_misc`, cgroup-v1 `release_agent`, polkit CVE-2021-3560, `needrestart`, `sudoedit` CVE-2023-22809, `runc` CVE-2024-21626, AppArmor/SELinux, writable udev/dbus/polkit rule dirs |
+
+## Noise / visibility
+
+This runs locally in whatever shell you already have — "noise" here means host-based
+logging/EDR, not network IDS:
+
+- **Quiet** (plain reads of normal files/paths): most of sections 1, 3, 4, 6, 7, 9, 10, 11.
+- **Likely to show up in host logs/EDR**: any `sudo`/`sudo -l` invocation (section 2 — sudo
+  command auditing, auth logs), reading `/etc/shadow` or other account-DB files, the broad
+  SUID/capability filesystem walk (`find /` across the whole disk — section 3), `-d`'s recursive
+  grep across home/web/config dirs (section 8 — a burst of file-open events), and `-w SECS`
+  (section 5 — repeated `ps` polling every second looks like process-monitoring behaviour to an
+  EDR, not a one-shot enumeration).
 
 ## Robustness
 

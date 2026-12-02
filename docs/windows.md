@@ -6,7 +6,7 @@ native cmdlets). Falls back from `Get-CimInstance` to `Get-WmiObject` so it runs
 is **flagged-only**; every check runs regardless of verbosity.
 
 ```powershell
-powershell -ep bypass -f .\privchk-windows.ps1 [-v] [-Deep] [-Full] [-NoColor] [-OutFile <path>]
+powershell -ep bypass -f .\privchk-windows.ps1 [-v] [-Deep] [-Full] [-NoColor] [-OutFile <path>] [-Json] [-Report]
 ```
 
 ## Flags
@@ -54,6 +54,33 @@ powershell -ep bypass -f .\privchk-windows.ps1 -OutFile C:\Temp\privchk.txt
 
 Writes a plain-text copy of the report to `<path>` as well as to the console.
 
+### `-Json` / `-j` — shared finding-schema JSON
+
+```powershell
+powershell -ep bypass -f .\privchk-windows.ps1 -Json
+powershell -ep bypass -f .\privchk-windows.ps1 -Json -OutFile findings.json
+```
+
+Emits ONE JSON document on stdout instead of the human table, in the same `schema_version
+"1.0"` shape shared across imhasin's tools (`schema_version`/`tool`/`tool_version`/`target`/
+`generated_at`/`findings[]`, each finding carrying `target`/`finding_type`/`severity`/
+`evidence`/`timestamp`/`description`/`recommendation`/`metadata`) — see
+[the Linux manual](linux.md) for the full field reference, it's identical. Built with the
+built-in `ConvertTo-Json` (no extra module), which
+needs **PowerShell 3.0+**; every other flag, including `-Report`, still works on PowerShell
+2.0. If both `-Json` and `-Report` are given, `-Json` wins.
+
+### `-Report` / `-r` — Markdown findings report
+
+```powershell
+powershell -ep bypass -f .\privchk-windows.ps1 -Report
+powershell -ep bypass -f .\privchk-windows.ps1 -Report -OutFile findings.md
+```
+
+Emits Markdown on stdout instead of the human table — one `###` heading per finding, grouped
+under a `##` heading per severity tier. Paste-in friendly for a SysReptor finding or an Obsidian
+vault note. Works on PowerShell 2.0+ (no `ConvertTo-Json` dependency).
+
 ## Example output
 
 ```
@@ -86,6 +113,17 @@ Writes a plain-text copy of the report to `<path>` as well as to the console.
 | 8 | Installed software & drivers | installed programs, SCCM client, running kernel drivers with a writable file, name-match against third-party agents with local-privesc CVE history |
 | 9 | Misc | registered AV/EDR, writable SMB share backing paths, WSL, clipboard credentials |
 | 10 | Advanced / edge cases | Print Spooler vs. PrintNightmare policy, WebClient/WebDAV (UNC coercion), WSUS over HTTP, writable Defender exclusions, LAPS, writable system-drive root, writable task-definition folder, `AppInit_DLLs`, drivers matched against known BYOVD names |
+
+## Noise / visibility
+
+This runs locally in the current PowerShell session — "noise" here means host-based
+logging/EDR, not network IDS. Most checks are quiet (plain reads of normal files/registry
+keys). More likely to show up in host logs/EDR/AMSI: `whoami /priv` and `whoami /groups`
+(common attacker-tooling signatures), `sc.exe sdshow`/ACL enumeration across every service
+(section 3), reading LSA/WDigest and the live-hive ACL check (section 5 — looks like
+credential-access tooling), `netsh wlan show profile ... key=clear` (reveals a Wi-Fi key —
+very signature-able), and `-Deep`'s recursive content scan of Users/inetpub/ProgramData/
+ProgramFiles (section 5 — a burst of file-open events).
 
 ## Robustness
 
