@@ -47,9 +47,14 @@ $panther = "$env:SystemDrive\Windows\Panther"
 New-Item -ItemType Directory -Force -Path $panther | Out-Null
 $unattend = Join-Path $panther 'Unattend.xml'
 $hadUnattend = Test-Path $unattend
-if (-not $hadUnattend) {
-  Set-Content -Path $unattend -Value '<unattend><UserAccounts><AdministratorPassword><Value>TGFiT25seQ==</Value></AdministratorPassword></UserAccounts></unattend>'
+# Hosted runner images can ship their own Panther\Unattend.xml (without a password
+# field), which the check reports as a note, not a finding. Back it up and plant ours.
+$unattendBackup = $null
+if ($hadUnattend) {
+  $unattendBackup = Join-Path ([System.IO.Path]::GetTempPath()) ("privchk-unattend-" + [guid]::NewGuid() + ".bak")
+  Copy-Item -Force $unattend $unattendBackup
 }
+Set-Content -Path $unattend -Value '<unattend><UserAccounts><AdministratorPassword><Value>TGFiT25seQ==</Value></AdministratorPassword></UserAccounts></unattend>'
 
 $hist = "$env:APPDATA\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt"
 New-Item -ItemType Directory -Force -Path (Split-Path $hist) | Out-Null
@@ -84,12 +89,17 @@ try {
     if ($types -contains $k) { Write-Host "  ok   present: $($expect[$k])" }
     else { Write-Host "  FAIL missing: $($expect[$k]) ($k)"; $fail = 1 }
   }
+  if ($fail) {
+    Write-Host '  finding titles in the report:'
+    $doc.findings | ForEach-Object { Write-Host "    - [$($_.finding_type)] $($_.title)" }
+  }
 } finally {
   Write-Host '[*] removing planted vectors'
   sc.exe delete PrivchkLabUnquoted | Out-Null
   sc.exe delete PrivchkLabWritable | Out-Null
   Remove-Item -Recurse -Force $Lab -ErrorAction SilentlyContinue
-  if (-not $hadUnattend) { Remove-Item -Force $unattend -ErrorAction SilentlyContinue }
+  if ($unattendBackup) { Move-Item -Force $unattendBackup $unattend }
+  else { Remove-Item -Force $unattend -ErrorAction SilentlyContinue }
   Remove-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\Installer' 'AlwaysInstallElevated' -ErrorAction SilentlyContinue
   Remove-ItemProperty 'HKCU:\SOFTWARE\Policies\Microsoft\Windows\Installer' 'AlwaysInstallElevated' -ErrorAction SilentlyContinue
   Set-Reg 'HKLM:\SYSTEM\CurrentControlSet\Control\SecurityProviders\WDigest' 'UseLogonCredential' 0
