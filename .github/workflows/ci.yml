@@ -76,7 +76,8 @@ jobs:
         shell: pwsh
         run: |
           Install-Module PSScriptAnalyzer -Scope CurrentUser -Force -RequiredVersion 1.23.0
-          $r = Invoke-ScriptAnalyzer -Path privchk-windows.ps1, tests/windows/run_integration.ps1 -Severity Error
+          $r = @('privchk-windows.ps1', 'tests/windows/run_integration.ps1') |
+            ForEach-Object { Invoke-ScriptAnalyzer -Path $_ -Severity Error }
           $r | Format-Table -AutoSize
           if ($r) { exit 1 }
       - name: Seeded-host integration test
