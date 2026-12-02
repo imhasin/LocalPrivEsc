@@ -49,6 +49,10 @@ All notable changes to privchk are recorded here. Format follows
 - Private keys whose name doesn't *start* with `id_rsa`/`id_dsa`/`id_ecdsa`/`id_ed25519` were
   never checked, for example a `root_id_rsa` backup. This was the one vector every tool missed in
   the benchmark (V12).
+- **`privchk-windows.ps1 -Json` never produced JSON.** The document was assigned to `$json`,
+  and PowerShell variables are case-insensitive, so that wrote into the `[switch]$Json`
+  parameter. Both stdout and `-OutFile` got the string `True`. The new Windows CI test caught
+  it.
 - `privchk-windows.ps1 -Json -OutFile` wrote a UTF-8 BOM under Windows PowerShell 5.1, which
   Python's `json` and `jq` reject. It's now written BOM-free, and a relative path resolves
   against the PowerShell location.
