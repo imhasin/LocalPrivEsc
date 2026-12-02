@@ -57,8 +57,14 @@ Add-Content -Path $hist -Value '$p = ConvertTo-SecureString "LabOnly-1" -AsPlain
 
 try {
   Write-Host "[*] running privchk-windows.ps1 -Json under $Shell"
-  & $Shell -NoProfile -ExecutionPolicy Bypass -File "$Root\privchk-windows.ps1" -Json -OutFile $Out | Out-Null
+  $stdout = & $Shell -NoProfile -ExecutionPolicy Bypass -File "$Root\privchk-windows.ps1" -Json -OutFile $Out
   if (-not (Test-Path $Out)) { throw "no JSON written to $Out" }
+  $head = (Get-Content -Raw $Out)
+  if ($head.Length -gt 400) { $head = $head.Substring(0, 400) }
+  Write-Host "  -OutFile starts with: $head"
+  $so = ($stdout | Out-String)
+  if ($so.Length -gt 400) { $so = $so.Substring(0, 400) }
+  Write-Host "  stdout starts with: $so"
 
   python "$Root\tests\validate_schema.py" $Out privchk-windows
   if ($LASTEXITCODE -ne 0) { Write-Host '  FAIL schema'; $fail = 1 } else { Write-Host '  ok   schema-valid' }
