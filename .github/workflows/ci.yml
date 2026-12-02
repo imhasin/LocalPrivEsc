@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      benchmark:
+        description: "Also run the linPEAS/LinEnum/lse benchmark (bench/run_bench.sh)"
+        type: boolean
+        default: false
+      thirdparty_noverify:
+        description: "Accept newer upstream builds of the comparators (hash re-pin)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get install -y -qq shellcheck
+      - run: shellcheck -s sh -S error privchk-linux.sh tests/*.sh bench/*.sh bench/lab/seed.sh
+
+  linux-shells:
+    # the checker targets any POSIX sh: run it under each and validate the JSON every time
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get install -y -qq dash busybox
+      - run: sh tests/test_json_schema.sh
+      - run: sh tests/test_hostile_names.sh
+      - name: -j output is schema-valid under dash, bash --posix and busybox sh
+        run: |
+          for s in dash "bash --posix" "busybox sh"; do
+            echo "== $s"
+            $s ./privchk-linux.sh -j -n 2>/dev/null | python3 tests/validate_schema.py - privchk-linux
+          done
+      - name: busybox userland (Alpine)
+        run: |
+          docker run --rm -v "$PWD:/w:ro" alpine:3 sh -c '
+            apk add -q python3 >/dev/null && adduser -D t &&
+            su t -c "sh /w/privchk-linux.sh -j -n" 2>/dev/null | python3 /w/tests/validate_schema.py - privchk-linux'
+
+  linux-lab:
+    # seeded misconfigured Ubuntu box (tests/Dockerfile): planted vectors found, masked-unit FP absent
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sh tests/run_integration.sh
+
+  windows:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]  # Windows PowerShell 5.1 and PowerShell 7
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+      - name: PSScriptAnalyzer (errors only)
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force -RequiredVersion 1.23.0
+          $r = Invoke-ScriptAnalyzer -Path privchk-windows.ps1, tests/windows/run_integration.ps1 -Severity Error
+          $r | Format-Table -AutoSize
+          if ($r) { exit 1 }
+      - name: Seeded-host integration test
+        shell: pwsh
+        env:
+          PRIVCHK_LAB_HOST: "1"  # the hosted runner is discarded after the job
+        run: ./tests/windows/run_integration.ps1 -Shell ${{ matrix.shell }}
+
+  benchmark:
+    if: github.event_name == 'workflow_dispatch' && inputs.benchmark
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: sh bench/run_bench.sh
+        env:
+          THIRDPARTY_NOVERIFY: ${{ inputs.thirdparty_noverify && '1' || '0' }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: privchk-benchmark
+          path: |
+            bench/results.json
+            bench/timings.tsv
+            bench/raw/

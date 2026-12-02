@@ -6,6 +6,18 @@ All notable changes to privchk are recorded here. Format follows
 ## [Unreleased]
 
 ### Added
+- CI (`.github/workflows/ci.yml`):
+  - shellcheck lint
+  - a POSIX shell matrix (dash, `bash --posix`, busybox, Alpine) that validates `-j` output
+  - the seeded Docker lab
+  - a seeded Windows runner under PowerShell 5.1 and 7, with PSScriptAnalyzer
+  - a dispatchable benchmark job
+- `tests/test_hostile_names.sh`: hostile file names and contents (`$(...)`, backticks, quotes,
+  ESC/BEL, newlines) must never execute, never reach the terminal, and never break the JSON.
+- `tests/windows/run_integration.ps1`: plants 7 Windows privesc vectors on a disposable host,
+  asserts each is reported in schema-valid `-Json` output, then cleans up.
+
+### Added (earlier)
 - **Shared finding-schema JSON** — `-j`/`--json` (Linux) and `-Json`/`-j` (Windows) emit ONE JSON
   document (`schema_version "1.0"`) on stdout instead of the human table: `tool`, `tool_version`,
   `target`, `generated_at`, and a `findings[]` array (`target`/`finding_type`/`severity`/
@@ -34,6 +46,14 @@ All notable changes to privchk are recorded here. Format follows
   seeded Docker lab's planted vectors.
 
 ### Fixed
+- Private keys whose name doesn't *start* with `id_rsa`/`id_dsa`/`id_ecdsa`/`id_ed25519` were
+  never checked, for example a `root_id_rsa` backup. This was the one vector every tool missed in
+  the benchmark (V12).
+- `privchk-windows.ps1 -Json -OutFile` wrote a UTF-8 BOM under Windows PowerShell 5.1, which
+  Python's `json` and `jq` reject. It's now written BOM-free, and a relative path resolves
+  against the PowerShell location.
+
+### Fixed (earlier)
 - `privchk-linux.sh`'s internal findings record was tab-delimited and read back with `IFS="\t"`/
   `awk -F'\t'`; POSIX `read`/`awk` treat a run of IFS-*whitespace* characters (space/tab/newline)
   as a single delimiter and silently drop empty fields between them, so any finding with an

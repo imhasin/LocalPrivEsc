@@ -36,9 +36,15 @@ The takeaway is **signal-to-noise, not raw recall**: privchk matches linPEAS to 
 vector while printing ~18× fewer lines, running ~20× faster, and raising a fraction of the
 noise on a clean box (6 flagged lines vs linPEAS's 208). It is *not* the highest-recall scanner —
 linPEAS edges it by one (both tie on the hardest cases, and one vector, a readable root SSH-key
-backup, was missed by all four). Caveats: the lab is synthetic and Linux-only; `privchk-windows.ps1`
-has **no** head-to-head here (there was no comparable seeded Windows lab in-environment), so
-treat its coverage claims as untested against winPEAS/Seatbelt.
+backup, was missed by all four). Caveats: the lab is synthetic and Linux-only. `privchk-windows.ps1`
+has **no** head-to-head here. It is now exercised end to end against a seeded Windows runner in
+CI (see Testing), but its coverage hasn't been compared with winPEAS or Seatbelt.
+
+**Update:** the SSH-key-backup miss is fixed. The key search only matched names *starting* with
+`id_rsa`, so `/opt/keys/root_id_rsa` slipped through. It now matches `*id_rsa*` (and the
+dsa/ecdsa/ed25519 variants), and `tests/test_hostile_names.sh` guards it. The table above still
+shows the original run. Re-running the head-to-head needs docker (`sh bench/run_bench.sh`, or the
+`benchmark` input on the CI workflow); with this fix, privchk should surface 15/15.
 
 ## Install
 
@@ -245,6 +251,26 @@ enumeration, each ending with a `Next:` line pointing at the manual follow-up.
 - **Saving / piping to `less`** → `-o file` / `-OutFile file`; add `-c` (Linux) to force colour
   through a pipe.
 - **A list got truncated and you need all of it** → `-F` / `-Full`.
+
+## Testing
+
+```sh
+sh tests/test_json_schema.sh      # -j/-r output is schema-valid on this host (no docker)
+sh tests/test_hostile_names.sh    # hostile file names/contents: no execution, no escapes, valid JSON
+sh tests/run_integration.sh       # seeded Ubuntu lab (docker): planted vectors found, masked-unit FP absent
+# Windows, on a DISPOSABLE host only (it plants real misconfigurations, then removes them):
+$env:PRIVCHK_LAB_HOST=1; .\tests\windows\run_integration.ps1 -Shell powershell
+```
+
+CI runs on every push and PR:
+
+| Job | What it checks |
+|---|---|
+| lint | `shellcheck` at error level on every shell script |
+| linux-shells | `-j` output is schema-valid under dash, `bash --posix`, busybox `sh`, and Alpine's busybox userland. Also runs the hostile-name suite |
+| linux-lab | `tests/run_integration.sh` against the seeded Docker lab |
+| windows | PSScriptAnalyzer (errors only), then a runner seeded with AlwaysInstallElevated, WDigest, an AutoAdminLogon password, unquoted and writable service paths, `Unattend.xml`, and PSReadLine history. The test passes only if all 7 vectors are reported and the JSON is schema-valid. Runs under both Windows PowerShell 5.1 and PowerShell 7 |
+| benchmark | manual (`workflow_dispatch`): `bench/run_bench.sh` vs linPEAS/LinEnum/lse, results uploaded as an artifact |
 
 ## Known limits
 
