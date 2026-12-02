@@ -85,7 +85,7 @@ vault note. Works on PowerShell 2.0+ (no `ConvertTo-Json` dependency).
 
 ```
 ──────────────────────────────────────────────────────────────────
-  privchk-windows v2.1  -  CORP\user@HOST  -  date
+  privchk-windows v2.2.0  -  CORP\user@HOST  -  date
 ──────────────────────────────────────────────────────────────────
  PRIORITY SUMMARY   CRIT 3 | HIGH 7 | MED 5 | LOW 2 | INFO 9
 ──────────────────────────────────────────────────────────────────

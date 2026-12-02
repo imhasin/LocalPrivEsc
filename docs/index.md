@@ -52,7 +52,7 @@ No install, no dependencies. Copy the single file you need and run it.
 
 ```
 ──────────────────────────────────────────────────────────────────
-  privchk-linux v2.1  -  lowpriv@host  -  date
+  privchk-linux v2.2.0  -  lowpriv@host  -  date
 ──────────────────────────────────────────────────────────────────
  PRIORITY SUMMARY   CRIT 11 | HIGH 13 | MED 10 | LOW 1 | INFO 1
 ──────────────────────────────────────────────────────────────────

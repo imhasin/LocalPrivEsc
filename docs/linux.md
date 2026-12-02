@@ -97,7 +97,7 @@ Example document (the Windows script emits the same shape):
 {
   "schema_version": "1.0",
   "tool": "privchk-linux",
-  "tool_version": "2.1",
+  "tool_version": "2.2.0",
   "target": "host01",
   "generated_at": "2026-01-01T00:00:00Z",
   "findings": [
@@ -140,7 +140,7 @@ rules, instead of stopping at a password prompt.
 
 ```
 ----------------------------------------------------------------------
-  privchk-linux v2.1  -  lowpriv@host  -  Tue Dec  1 18:14:57 UTC 2026
+  privchk-linux v2.2.0  -  lowpriv@host  -  Tue Dec  1 18:14:57 UTC 2026
 ----------------------------------------------------------------------
 Report-only: nothing was modified or exploited. Severity = how directly usable the finding is.
 Legend: [CRIT] near-certain  [HIGH] strong lead  [MED ] worth a look  [LOW ] context  [INFO] fact
