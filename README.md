@@ -1,5 +1,7 @@
 # privchk — Linux & Windows privesc enumeration
 
+📖 **Documentation: https://imhasin.github.io/LocalPrivEsc/** — [Linux manual](https://imhasin.github.io/LocalPrivEsc/linux/) · [Windows manual](https://imhasin.github.io/LocalPrivEsc/windows/) · [Recipes cheat-sheet](https://imhasin.github.io/LocalPrivEsc/recipes/) · [Methodology](https://imhasin.github.io/LocalPrivEsc/methodology/)
+
 Two standalone, **report-only** privilege-escalation enumeration scripts — `privchk-linux.sh`
 (POSIX `/bin/sh`) and `privchk-windows.ps1` (PowerShell 2.0+) — that read local config, list
 what they find, and flag the likely privesc vectors with a severity and a "why / what to try"
