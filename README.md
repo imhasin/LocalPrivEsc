@@ -59,12 +59,12 @@ The flag summary below is enough for day-to-day use.
 ### Linux — `privchk-linux.sh`
 
 ```sh
-sh privchk-linux.sh [-h] [-n] [-c] [-d] [-F] [-v] [-w SECS] [-o FILE]
+sh privchk-linux.sh [-h] [-n] [-c] [-d] [-F] [-v] [-w SECS] [-o FILE] [-j] [-r]
 ```
 
 | Flag | Effect |
 |---|---|
-| `-h` | Help and exit |
+| `-h`, `--help` | Help and exit |
 | `-v` | Verbose: also print the full per-section raw enumeration (default is flagged-only) |
 | `-d` | Deep: also grep config/web/home dirs for password-like strings (slower) |
 | `-w SECS` | Watch processes for SECS seconds (pspy-style; catches cron/timer jobs) |
@@ -72,13 +72,15 @@ sh privchk-linux.sh [-h] [-n] [-c] [-d] [-F] [-v] [-w SECS] [-o FILE]
 | `-n` | No colour (default: colour only when stdout is a terminal) |
 | `-c` | Force colour (use when piping, e.g. `... \| less -R`) |
 | `-o FILE` | Also save the report to FILE (colour stripped) |
+| `-j`, `--json` | Emit the shared finding-schema JSON (see below) instead of the human table |
+| `-r`, `--report` | Emit a Markdown findings report (SysReptor/Obsidian-paste friendly) instead of the human table |
 
 Environment: `PRIVCHK_SUDOPASS='password'` runs `sudo -l` with a known password.
 
 ### Windows — `privchk-windows.ps1`
 
 ```powershell
-powershell -ep bypass -f .\privchk-windows.ps1 [-v] [-Deep] [-Full] [-NoColor] [-OutFile <path>]
+powershell -ep bypass -f .\privchk-windows.ps1 [-v] [-Deep] [-Full] [-NoColor] [-OutFile <path>] [-Json] [-Report]
 ```
 
 | Flag | Effect |
@@ -88,10 +90,53 @@ powershell -ep bypass -f .\privchk-windows.ps1 [-v] [-Deep] [-Full] [-NoColor] [
 | `-Full` | Don't truncate long lists |
 | `-NoColor` | Disable colour |
 | `-OutFile <path>` | Also save the report to a file |
+| `-Json` / `-j` | Emit the shared finding-schema JSON (see below) instead of the human table. Needs PowerShell 3.0+ |
+| `-Report` / `-r` | Emit a Markdown findings report (SysReptor/Obsidian-paste friendly) instead of the human table |
 
 By default you get only the prioritised findings table. Every check still runs regardless of
 verbosity — `-v` only adds the full raw per-section detail on top, it never changes what's
 collected.
+
+### Shared finding-schema JSON (`-j` / `-Json`)
+
+Both scripts can emit ONE JSON document — `schema_version "1.0"` — shared verbatim across
+imhasin's `privchk-*`/companion tools, so output can be piped into `jq`, saved as a scan
+artifact, or chained into another tool:
+
+```json
+{
+  "schema_version": "1.0",
+  "tool": "privchk-linux",
+  "tool_version": "2.1",
+  "target": "host01",
+  "generated_at": "2026-01-01T00:00:00Z",
+  "findings": [
+    {
+      "target": "host01",
+      "finding_type": "sudo-nopasswd-all",
+      "severity": "critical",
+      "evidence": "(ALL) NOPASSWD: ALL",
+      "timestamp": "2026-01-01T00:00:00Z",
+      "description": "sudo: (ALL) NOPASSWD: ALL",
+      "recommendation": "sudo su -  /  sudo /bin/bash  -> root immediately",
+      "metadata": { "section": "2. Sudo / doas rights", "reference": "" }
+    }
+  ]
+}
+```
+
+`-r` / `-Report` emits the same findings as Markdown instead, grouped by severity, for pasting
+into a SysReptor finding or an Obsidian note. Full field reference: [docs/linux.md](https://imhasin.github.io/LocalPrivEsc/linux/)
+/ [docs/windows.md](https://imhasin.github.io/LocalPrivEsc/windows/).
+
+### Noise / visibility
+
+Both scripts run entirely locally (in a shell/session you already have) — "noise" here means
+**host-based logging/EDR**, not network IDS. Most checks are quiet (plain reads of normal
+files/registry keys). Likely to show up in host logs: any `sudo`/`whoami /priv` invocation,
+reading `/etc/shadow` or the SAM/live-registry hives, the full-disk SUID/capability walk or
+broad ACL/service enumeration, `-d`/`-Deep`'s recursive content grep, and `-w`'s repeated
+process-polling. `-h` / `--help` on either script prints the full breakdown.
 
 ### What it checks
 

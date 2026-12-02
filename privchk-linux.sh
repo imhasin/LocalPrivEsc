@@ -15,29 +15,57 @@ VERSION="2.1"
 
 # ----------------------------------------------------------------- options
 # Default output is FLAGGED-ONLY (the priority summary). Pass -v for full detail too.
-COLOR=auto; DEEP=0; VERBOSE=0; WATCH=0; OUTFILE=""; MAXOUT=150
+COLOR=auto; DEEP=0; VERBOSE=0; WATCH=0; OUTFILE=""; MAXOUT=150; JSONOUT=0; REPORTMD=0
 usage() {
 cat <<'EOF'
 privchk-linux.sh - Linux privesc enumeration (report only, no exploitation)
 
-  -h        this help
-  -n        no colour (default: colour only when stdout is a terminal)
-  -c        force colour (use with: ... | less -R)
-  -d        deep mode: also grep config/web/home dirs for password-like strings (slower)
-  -F        full output: do not truncate long lists (default cut at 150 lines/list)
-  -v        verbose: also print the full per-section detail (raw enumeration), not just findings
-  -w SECS   watch for short-lived processes (cron/timers) for SECS seconds (pspy-style, ps polling)
-  -o FILE   also save the report to FILE (colour stripped)
+  -h, --help      this help
+  -n              no colour (default: colour only when stdout is a terminal)
+  -c              force colour (use with: ... | less -R)
+  -d              deep mode: also grep config/web/home dirs for password-like strings (slower)
+  -F              full output: do not truncate long lists (default cut at 150 lines/list)
+  -v              verbose: also print the full per-section detail (raw enumeration), not just findings
+  -w SECS         watch for short-lived processes (cron/timers) for SECS seconds (pspy-style, ps polling)
+  -o FILE         also save the report to FILE (colour stripped)
+  -j, --json      emit ONE JSON document (the shared privchk/imhasin finding schema) on stdout
+                  instead of the human table - every check still runs, nothing extra is collected
+  -r, --report    emit a Markdown findings report on stdout (SysReptor/Obsidian-paste friendly)
+                  instead of the human table
 
 Default (no -v): only the prioritised findings table is printed. Every check still runs -
--v doesn't change what's collected, only what's printed.
+-v doesn't change what's collected, only what's printed. -j/-r replace that table's FORMAT only
+(still every check's findings) - don't combine -j and -r, -j wins if both are given.
 
 Env: PRIVCHK_SUDOPASS=<password>  if you know the user's password, 'sudo -l' is run with it.
 Severity: CRIT = directly usable / near-certain vector, HIGH = strong lead, MED = worth a look,
           LOW = context, INFO = facts.
+
+NOISE / VISIBILITY (this all runs locally in your own shell - "noise" here means host-based
+logging/EDR, not network IDS):
+  Quiet (plain reads of normal files/paths): most of sections 1, 3, 4, 6, 7, 9, 10, 11.
+  Likely to show up in host logs/EDR: any `sudo`/`sudo -l` invocation (section 2 - sudo command
+  auditing, auth logs), reading /etc/shadow or SAM-equivalent files, the broad SUID/capability
+  filesystem walk (`find /` across the whole disk - section 3), the `-d`/deep recursive grep of
+  home/web/config dirs (section 8 - lots of file-open events in a short time), and `-w SECS`
+  (section 5 - repeated `ps` polling every second for SECS seconds looks like process-monitoring
+  behaviour to an EDR). Everything else is a handful of normal-looking reads.
 EOF
 }
-while getopts "hncdFvw:o:" _o; do
+# translate long-opt aliases to short options before getopts (POSIX getopts has no long-opt
+# support) - rebuild "$@" one argument at a time so values containing spaces/quotes survive intact
+_oldc=$#; _i=0
+while [ "$_i" -lt "$_oldc" ]; do
+  _i=$((_i + 1))
+  _a=$1; shift
+  case $_a in
+    --help) _a=-h ;;
+    --json) _a=-j ;;
+    --report) _a=-r ;;
+  esac
+  set -- "$@" "$_a"
+done
+while getopts "hncdFvjrw:o:" _o; do
   case $_o in
     h) usage; exit 0 ;;
     n) COLOR=no ;;
@@ -45,6 +73,8 @@ while getopts "hncdFvw:o:" _o; do
     d) DEEP=1 ;;
     F) MAXOUT=1000000 ;;
     v) VERBOSE=1 ;;
+    j) JSONOUT=1 ;;
+    r) REPORTMD=1 ;;
     w) WATCH=$OPTARG ;;
     o) OUTFILE=$OPTARG ;;
     *) usage; exit 2 ;;
@@ -61,6 +91,13 @@ T=$(mktemp -d 2>/dev/null) || { T=/tmp/privchk.$$.$(date +%s 2>/dev/null); mkdir
 trap 'rm -rf "$T"' EXIT
 trap 'exit 130' INT TERM
 BODY=$T/body; FINDINGS=$T/findings; : > "$BODY"; : > "$FINDINGS"
+# internal field delimiter for the FINDINGS record file: NOT a tab. POSIX read/awk -F treat a
+# run of IFS-whitespace characters (space/tab/newline) as ONE delimiter and silently drop empty
+# fields between them, which would misalign columns whenever a field (e.g. an empty hint/link) is
+# empty. 0x1F (ASCII Unit Separator) is not whitespace, so empty fields are preserved correctly,
+# and scrub() already deletes every 0x00-0x08/0x0B-0x1F/0x7F byte from all finding() text before
+# it is stored, so this byte is guaranteed to never occur inside a field's own content.
+US=$(printf '\037')
 SECTION=""
 PATH="$PATH:/sbin:/usr/sbin:/usr/local/sbin:/usr/local/bin"
 
@@ -115,12 +152,153 @@ autolink() {
   _al=$(printf '%s %s' "$1" "$2" | grep -o -E 'CVE-[0-9]{4}-[0-9]+' | head -n 1)
   [ -n "$_al" ] && printf 'https://nvd.nist.gov/vuln/detail/%s' "$_al"
 }
+# --------------------------------------------------- shared finding schema helpers (-j/-r)
+# ISO-8601 UTC timestamp for generated_at/timestamp fields
+iso_ts() { date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%SZ 2>/dev/null; }
+# CRIT/HIGH/MED/LOW/INFO -> the shared schema's lowercase severity tiers
+sevmap() {
+  case $1 in
+    CRIT) echo critical ;;
+    HIGH) echo high ;;
+    MED)  echo medium ;;
+    LOW)  echo low ;;
+    *)    echo info ;;
+  esac
+}
+# slugify "text" -> lowercase, hyphen-separated, ASCII-only, <=60 chars, never empty - the generic
+# fallback for ftype() below when no more specific check-category pattern matches.
+slugify() {
+  _sl=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9]/-/g' -e 's/-\{2,\}/-/g' -e 's/^-//' -e 's/-$//')
+  _sl=$(printf '%s' "$_sl" | cut -c1-60)
+  [ -n "$_sl" ] && printf '%s' "$_sl" || printf 'finding'
+}
+# ftype "title" -> a stable slug naming the kind of check that fired (the shared schema's
+# "finding_type"). Finding titles are free text built from many call sites that share a handful of
+# generic templates ("<X> is WRITABLE", "<X> is readable", "GTFOBins binary", ...) with the
+# specific thing (a path, a group, a CVE) filled in - so this matches on the generic template
+# FIRST, then narrows using a keyword that is always present in that template's dynamic part
+# (sudoers/shadow/cron/systemd/...), and only falls back to a fully generic slugify() of the whole
+# title when nothing more specific matches. Every title still gets a reasonable, non-empty type.
+ftype() {
+  _ti=$1
+  case $_ti in
+    *[Ww][Rr][Ii][Tt][Aa][Bb][Ll][Ee]*)
+      case $_ti in
+        *sudoers*)                                   echo sudoers-writable ;;
+        *doas*)                                       echo doas-writable ;;
+        *[Ss]hadow*)                                   echo shadow-writable ;;
+        *passwd*)                                      echo passwd-writable ;;
+        *"/etc/group"*)                                echo group-writable ;;
+        *[Cc]ron*)                                     echo cron-writable ;;
+        *"systemd unit"*|*"Unit "*|*"unit "*|*"Init script"*|*"Service binary"*) echo writable-service-unit ;;
+        *SUID*|*SGID*)                                 echo suid-sgid-writable ;;
+        *"socket"*)                                    echo writable-socket ;;
+        *authorized_keys*|*".ssh"*)                    echo ssh-writable ;;
+        *core_pattern*|*modprobe*|*binfmt_misc*|*release_agent*) echo kernel-abuse-surface-writable ;;
+        *"rules directory"*|*"rules.d"*)               echo rules-dir-writable ;;
+        *PATH*)                                        echo path-hijack-writable ;;
+        *"Root process"*|*"root process"*)              echo root-process-writable-target ;;
+        *directory*|*Directory*)                        echo writable-directory ;;
+        *)                                              echo writable-file ;;
+      esac ;;
+    *[Rr][Ee][Aa][Dd][Aa][Bb][Ll][Ee]*|*READABLE*)
+      case $_ti in
+        *[Ss]hadow*)                                   echo shadow-readable ;;
+        *"account DB"*)                                echo account-db-backup-readable ;;
+        *sudoers*)                                      echo sudoers-readable ;;
+        *doas*)                                         echo doas-readable ;;
+        *"/root "*|*"/root"*)                            echo root-home-readable ;;
+        *"private key"*)                                echo ssh-private-key-readable ;;
+        *"credential container"*)                       echo credential-container-readable ;;
+        *"credential-like content"*)                    echo credential-file-readable ;;
+        *"history file"*)                               echo history-file-readable ;;
+        *"Mail spool"*)                                 echo mail-spool-readable ;;
+        *"cloud/orchestrator config"*)                  echo cloud-config-readable ;;
+        *"home is readable"*)                           echo other-home-readable ;;
+        *"environ"*)                                    echo process-environ-readable ;;
+        *)                                              echo readable-sensitive-path ;;
+      esac ;;
+    *"GTFOBins binary"*)
+      case $_ti in
+        sudo*)                                          echo sudo-gtfobins ;;
+        SUID*)                                           echo suid-gtfobins ;;
+        *)                                               echo gtfobins-match ;;
+      esac ;;
+    "User is in group"*|"Notable group"*)               echo privileged-group-member ;;
+    "Cron ("*"which YOU can write"*)                     echo cron-target-writable ;;
+    "Cron ("*"references missing"*)                      echo cron-missing-target-writable-dir ;;
+    "Cron ("*"references writable dir"*)                 echo cron-writable-dir-reference ;;
+    sudo:*NOPASSWD*ALL*)                                 echo sudo-nopasswd-all ;;
+    sudo:*)                                              echo sudo-rule ;;
+    "sudo rule has SETENV"*)                             echo sudo-setenv ;;
+    "sudo rule contains a wildcard"*)                    echo sudo-wildcard ;;
+    "sudo rule uses non-absolute command"*)              echo sudo-relative-command ;;
+    "sudo rule"*)                                        echo sudo-rule-misconfig ;;
+    "sudo keeps LD_PRELOAD"*)                            echo sudo-env-keep-dangerous ;;
+    "sudo Defaults"*)                                    echo sudo-defaults-weak ;;
+    "sudo -l needs a password")                          echo sudo-needs-password ;;
+    "File capability"*cap_setuid*|"File capability"*cap_setgid*) echo capability-setuid-gtfobins ;;
+    "File capability"*)                                  echo capability-dangerous ;;
+    "Non-standard SUID binary"*)                         echo suid-nonstandard ;;
+    SUID*"owned by"*|SGID*"with group"*)                 echo suid-sgid-ownership ;;
+    "Process has a full capability set"*)                echo full-capability-set ;;
+    *"NOPASSWD"*|*"Extra uid-0"*|*"Password hash stored"*|*"Empty password field"*) echo passwd-shadow-weakness ;;
+    *"PAM nullok"*)                                      echo pam-nullok ;;
+    *"pam_permit.so"*)                                   echo pam-permit-bypass ;;
+    *"no_root_squash"*|*"no_all_squash"*)                 echo nfs-no-root-squash ;;
+    *"Credentials in /etc/fstab"*)                       echo fstab-credentials ;;
+    *"Wildcard (*)"*tar*|*"Wildcard (*)"*rsync*)          echo cron-wildcard-injection ;;
+    *"Wildcard (*)"*)                                     echo cron-wildcard ;;
+    *"Short-lived ROOT process"*)                        echo root-process-observed ;;
+    *"Secret-like"*)                                      echo secret-like-value ;;
+    *"ssh-agent socket"*)                                echo ssh-agent-socket-accessible ;;
+    *"Repository metadata dir"*)                          echo repo-metadata-dir ;;
+    *"Services bound to loopback"*)                      echo loopback-only-service ;;
+    *"MySQL/MariaDB"*"no password"*)                      echo mysql-no-auth ;;
+    *"PostgreSQL"*"no password"*|*"PostgreSQL"*"no authentication"*) echo postgres-no-auth ;;
+    *"Redis"*"no authentication"*)                        echo redis-no-auth ;;
+    *"docker daemon"*)                                    echo docker-daemon-accessible ;;
+    *"docker.sock present"*)                              echo docker-sock-present ;;
+    *"Inside a Docker container"*)                        echo docker-container-detected ;;
+    *"Kubernetes service-account token"*)                  echo k8s-serviceaccount-token ;;
+    *"NoNewPrivs is set"*)                                echo nonewprivs-set ;;
+    *CVE-*)                                               echo "$(printf '%s' "$_ti" | grep -o -E 'CVE-[0-9]{4}-[0-9]+' | head -n 1 | tr '[:upper:]' '[:lower:]')" ;;
+    "Very old kernel"*)                                   echo kernel-outdated ;;
+    "Running as root"*)                                   echo running-as-root ;;
+    *"limits.conf"*|*"limits.d"*)                         echo limits-conf-writable ;;
+    *"SELinux is Permissive"*)                            echo selinux-permissive ;;
+    *) slugify "$_ti" ;;
+  esac
+}
+# json_esc "value" -> stdout: the value made safe to embed inside a JSON string (caller supplies
+# the surrounding double quotes). No jq/python dependency - pure awk (already required by this
+# script) plus the existing scrub() helper. scrub() strips every C0 control byte except tab/
+# newline (the same scrubbing already applied to all enumerated data before it is shown anywhere);
+# backslash and double-quote are escaped first (order matters, else the backslashes this helper
+# inserts for \t would themselves be re-escaped), then the remaining tab/newline get their JSON
+# short escapes. Bytes >=0x80 (every byte of a multi-byte UTF-8 character) never match these
+# single-byte ASCII patterns, so multi-byte text passes through byte-for-byte unmodified.
+json_esc() {
+  printf '%s\n' "$1" | scrub | awk '
+    BEGIN { n = 0 }
+    { line = $0
+      gsub(/\\/, "\\\\", line); gsub(/"/, "\\\"", line); gsub(/\t/, "\\t", line)
+      if (n > 0) printf "\\n"
+      printf "%s", line
+      n++
+    }'
+}
 # finding SEV "title" "detail (multi-line ok)" "why / what to try" ["search/reference link"]
 finding() {
   _s=$1; _t=$(printf '%s' "$2" | scrub); _d=$(printf '%s' "$3" | scrub); _h=$(printf '%s' "$4" | scrub); _lk=$5
   [ -z "$_lk" ] && _lk=$(autolink "$_t" "$_h")
   _tc=$(printf '%s' "$_t" | tr '\t\n' '  '); _hc=$(printf '%s' "$_h" | tr '\t\n' '  '); _lkc=$(printf '%s' "$_lk" | tr '\t\n' '  ')
-  printf '%s\t%s\t%s\t%s\t%s\n' "$_s" "$SECTION" "$_tc" "$_hc" "$_lkc" >> "$FINDINGS"
+  # collapsed, length-capped single-line copy of the detail for -j/-r (the full multi-line $_d is
+  # still written verbatim to BODY below for the human -v view); cap guards against an unbounded
+  # detail blob (a huge file/line) turning the structured output into a memory/time sink
+  _dc=$(printf '%s' "$_d" | tr '\t\n' '  ' | cut -c1-2000)
+  _ftc=$(ftype "$_tc")
+  printf "%s$US%s$US%s$US%s$US%s$US%s$US%s\n" "$_s" "$SECTION" "$_tc" "$_dc" "$_hc" "$_lkc" "$_ftc" >> "$FINDINGS"
   printf '  %s %s\n' "$(sevtag "$_s")" "$_t" >> "$BODY"
   if [ -n "$_d" ]; then printf '%s\n' "$_d" | head -n "$MAXOUT" | sed 's/^/        /' >> "$BODY"; fi
   if [ -n "$_h" ]; then printf '        %s->%s %s\n' "$C_DIM" "$C_RST" "$_h" >> "$BODY"; fi
@@ -1019,16 +1197,16 @@ render() {
   printf '%sLegend:%s %s[CRIT]%s near-certain  %s[HIGH]%s strong lead  %s[MED ]%s worth a look  %s[LOW ]%s context  %s[INFO]%s fact  %s(underlined)%s link to copy out\n' \
     "$C_BLD" "$C_RST" "$C_CRIT" "$C_RST" "$C_HIGH" "$C_RST" "$C_MED" "$C_RST" "$C_LOW" "$C_RST" "$C_INFO" "$C_RST" "$C_LINK" "$C_RST"
   awk '!seen[$0]++' "$FINDINGS" > "$T/uniq"
-  nC=$(awk -F'\t' '$1=="CRIT"' "$T/uniq" | wc -l | tr -d ' ')
-  nH=$(awk -F'\t' '$1=="HIGH"' "$T/uniq" | wc -l | tr -d ' ')
-  nM=$(awk -F'\t' '$1=="MED"' "$T/uniq" | wc -l | tr -d ' ')
-  nL=$(awk -F'\t' '$1=="LOW"' "$T/uniq" | wc -l | tr -d ' ')
-  nI=$(awk -F'\t' '$1=="INFO"' "$T/uniq" | wc -l | tr -d ' ')
+  nC=$(awk -F"$US" '$1=="CRIT"' "$T/uniq" | wc -l | tr -d ' ')
+  nH=$(awk -F"$US" '$1=="HIGH"' "$T/uniq" | wc -l | tr -d ' ')
+  nM=$(awk -F"$US" '$1=="MED"' "$T/uniq" | wc -l | tr -d ' ')
+  nL=$(awk -F"$US" '$1=="LOW"' "$T/uniq" | wc -l | tr -d ' ')
+  nI=$(awk -F"$US" '$1=="INFO"' "$T/uniq" | wc -l | tr -d ' ')
   printf '\n%s PRIORITY SUMMARY   CRIT %s | HIGH %s | MED %s | LOW %s | INFO %s %s\n' "$C_HDR" "$nC" "$nH" "$nM" "$nL" "$nI" "$C_RST"
   bar 70
   for s in CRIT HIGH MED LOW INFO; do
-    if [ "$(awk -F'\t' -v s="$s" '$1==s' "$T/uniq" | wc -l)" -gt 0 ]; then
-      awk -F'\t' -v s="$s" '$1==s' "$T/uniq" | while IFS="	" read -r sv sec title hint link; do
+    if [ "$(awk -F"$US" -v s="$s" '$1==s' "$T/uniq" | wc -l)" -gt 0 ]; then
+      awk -F"$US" -v s="$s" '$1==s' "$T/uniq" | while IFS="$US" read -r sv sec title detail hint link ftype; do
         printf '%s %s%s%s: %s\n' "$(sevtag "$sv")" "$C_DIM" "$sec" "$C_RST" "$title"
         [ -n "$hint" ] && printf '        %s->%s %s\n' "$C_DIM" "$C_RST" "$hint"
         [ -n "$link" ] && printf '        %s   search:%s %s%s%s\n' "${C_DIM}${C_UL}" "$C_RST" "$C_LINK" "$link" "$C_RST"
@@ -1055,7 +1233,87 @@ render() {
   bar 70
   printf '%sDone%s. Manual follow-ups: sudo -l with creds, linpeas/lse for cross-check, pspy for processes, GTFOBins/searchsploit.%s\n' "$C_DIM" "$_elapsed" "$C_RST"
 }
-if [ -n "$OUTFILE" ]; then
+
+# target/version/timestamp shared by both structured renderers below
+TGT=$(printf '%s' "$(hostname 2>/dev/null || uname -n 2>/dev/null)" | scrub | tr '\t\n' '  ')
+GEN_TS=$(iso_ts)
+
+# -j: one JSON document on stdout matching the shared imhasin finding schema (schema_version
+# "1.0") - see README.md. Pure sh/awk, no jq/python dependency.
+render_json() {
+  awk '!seen[$0]++' "$FINDINGS" > "$T/uniq"
+  printf '{\n'
+  printf '  "schema_version": "1.0",\n'
+  printf '  "tool": "privchk-linux",\n'
+  printf '  "tool_version": "%s",\n' "$(json_esc "$VERSION")"
+  printf '  "target": "%s",\n' "$(json_esc "$TGT")"
+  printf '  "generated_at": "%s",\n' "$(json_esc "$GEN_TS")"
+  printf '  "findings": [\n'
+  _n=0
+  while IFS="$US" read -r sv sec title detail hint link ft; do
+    [ -n "$sv" ] || continue
+    [ "$_n" -gt 0 ] && printf ',\n'
+    _n=$((_n + 1))
+    evid=$detail; [ -n "$evid" ] || evid=$title
+    printf '    {\n'
+    printf '      "target": "%s",\n' "$(json_esc "$TGT")"
+    printf '      "finding_type": "%s",\n' "$(json_esc "$ft")"
+    printf '      "severity": "%s",\n' "$(sevmap "$sv")"
+    printf '      "evidence": "%s",\n' "$(json_esc "$evid")"
+    printf '      "timestamp": "%s",\n' "$(json_esc "$GEN_TS")"
+    printf '      "description": "%s",\n' "$(json_esc "$title")"
+    printf '      "recommendation": "%s",\n' "$(json_esc "$hint")"
+    printf '      "metadata": {"section": "%s", "reference": "%s"}\n' "$(json_esc "$sec")" "$(json_esc "$link")"
+    printf '    }'
+  done < "$T/uniq"
+  [ "$_n" -gt 0 ] && printf '\n'
+  printf '  ]\n'
+  printf '}\n'
+}
+
+# -r: Markdown findings, grouped by severity - paste-in friendly for SysReptor/Obsidian.
+render_md() {
+  awk '!seen[$0]++' "$FINDINGS" > "$T/uniq"
+  printf '# privchk-linux findings — %s\n\n' "$TGT"
+  printf '_Report-only enumeration. Generated %s by privchk-linux v%s as %s (uid %s). Severity reflects exploitability, not just "unusual"._\n\n' \
+    "$GEN_TS" "$VERSION" "$ME" "$MYUID"
+  nC=$(awk -F"$US" '$1=="CRIT"' "$T/uniq" | wc -l | tr -d ' ')
+  nH=$(awk -F"$US" '$1=="HIGH"' "$T/uniq" | wc -l | tr -d ' ')
+  nM=$(awk -F"$US" '$1=="MED"' "$T/uniq" | wc -l | tr -d ' ')
+  nL=$(awk -F"$US" '$1=="LOW"' "$T/uniq" | wc -l | tr -d ' ')
+  nI=$(awk -F"$US" '$1=="INFO"' "$T/uniq" | wc -l | tr -d ' ')
+  printf '**Summary:** CRIT %s | HIGH %s | MED %s | LOW %s | INFO %s\n\n' "$nC" "$nH" "$nM" "$nL" "$nI"
+  for s in CRIT HIGH MED LOW INFO; do
+    _cnt=$(awk -F"$US" -v s="$s" '$1==s' "$T/uniq" | wc -l | tr -d ' ')
+    [ "$_cnt" -gt 0 ] || continue
+    printf '## %s (%s)\n\n' "$s" "$_cnt"
+    awk -F"$US" -v s="$s" '$1==s' "$T/uniq" | while IFS="$US" read -r sv sec title detail hint link ft; do
+      printf '### %s\n\n' "$title"
+      printf -- '- **Target:** %s\n' "$TGT"
+      printf -- '- **Section:** %s\n' "$sec"
+      printf -- '- **Severity:** %s\n' "$sv"
+      printf -- '- **Type:** %s\n' "$ft"
+      [ -n "$detail" ] && printf -- '- **Evidence:** %s\n' "$detail"
+      [ -n "$hint" ] && printf -- '- **Recommendation:** %s\n' "$hint"
+      [ -n "$link" ] && printf -- '- **Reference:** %s\n' "$link"
+      printf '\n'
+    done
+  done
+}
+
+if [ "$JSONOUT" = 1 ]; then
+  if [ -n "$OUTFILE" ]; then
+    render_json | tee "$OUTFILE" && printf '[*] saved to %s\n' "$OUTFILE" >&2
+  else
+    render_json
+  fi
+elif [ "$REPORTMD" = 1 ]; then
+  if [ -n "$OUTFILE" ]; then
+    render_md | tee "$OUTFILE" && printf '[*] saved to %s\n' "$OUTFILE" >&2
+  else
+    render_md
+  fi
+elif [ -n "$OUTFILE" ]; then
   render | tee "$T/report"
   sed "s/$(printf '\033')\[[0-9;]*m//g" "$T/report" > "$OUTFILE" && printf '[*] saved to %s\n' "$OUTFILE" >&2
 else

@@ -30,15 +30,38 @@
 .PARAMETER OutFile
   Also save a plain-text copy of the report to this path.
 
+.PARAMETER Json
+  Emit ONE JSON document (the shared privchk/imhasin finding schema, schema_version "1.0") on
+  stdout instead of the human table. Every check still runs - this only changes the output
+  format. Short form: -j. Wins over -Report if both are given. Needs PowerShell 3.0+
+  (ConvertTo-Json itself isn't available on 2.0) - every other flag, including -Report, still
+  works on PowerShell 2.0.
+
+.PARAMETER Report
+  Emit a Markdown findings report on stdout (SysReptor/Obsidian-paste friendly) instead of the
+  human table. Short form: -r.
+
 .EXAMPLE
   powershell -ep bypass -f .\privchk-windows.ps1
 .EXAMPLE
   powershell -ep bypass -f .\privchk-windows.ps1 -v -Deep -OutFile report.txt
+.EXAMPLE
+  powershell -ep bypass -f .\privchk-windows.ps1 -Json -OutFile findings.json
 
 .NOTES
   Default output is FLAGGED-ONLY (the priority summary table). Pass -v / -Verbose2 for the
   full per-section detail too. Every check always runs regardless - this only changes what
   is printed.
+
+  NOISE / VISIBILITY (this all runs locally in the current PowerShell session - "noise" here
+  means host-based logging/EDR, not network IDS): most checks are quiet (plain reads of normal
+  files/registry keys). More likely to show up in host logs/EDR/AMSI: `whoami /priv` and
+  `whoami /groups` (common in attacker tooling signatures), any `sc.exe sdshow`/ACL enumeration
+  across every service (section 3), reading LSA/WDigest/SAM-adjacent registry keys and the live
+  hive ACL check (section 5 - looks like credential-access tooling), `netsh wlan show profile
+  ... key=clear` (reveals a Wi-Fi key - very signature-able), and the `-Deep` recursive content
+  scan of Users/inetpub/ProgramData/ProgramFiles (section 5 - many file-open events in a short
+  time). Everything else is a handful of normal-looking reads.
 #>
 [CmdletBinding()]
 param(
@@ -46,7 +69,9 @@ param(
   [switch]$Full,
   [Alias('v')][switch]$Verbose2,
   [switch]$NoColor,
-  [string]$OutFile
+  [string]$OutFile,
+  [Alias('j')][switch]$Json,
+  [Alias('r')][switch]$Report
 )
 $SummaryOnly = -not $Verbose2
 
@@ -91,6 +116,110 @@ function Get-AutoLink {
   if ($m.Success) { return "https://nvd.nist.gov/vuln/detail/$($m.Value)" }
   return ''
 }
+# -------------------------------------------- shared finding schema helpers (-Json/-Report)
+# ISO-8601 UTC timestamp for generated_at/timestamp fields
+function Get-IsoTimestamp { (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') }
+# CRIT/HIGH/MED/LOW/INFO -> the shared schema's lowercase severity tiers
+function Convert-Severity {
+  param([string]$Sev)
+  switch ($Sev) {
+    'CRIT' { return 'critical' }
+    'HIGH' { return 'high' }
+    'MED'  { return 'medium' }
+    'LOW'  { return 'low' }
+    default { return 'info' }
+  }
+}
+# ConvertTo-Slug "text" -> lowercase, hyphen-separated, ASCII-only, <=60 chars, never empty - the
+# generic fallback for Get-FindingType below when no more specific check-category pattern matches.
+function ConvertTo-Slug {
+  param([string]$Text)
+  if (-not $Text) { return 'finding' }
+  $s = $Text.ToLowerInvariant()
+  $s = [regex]::Replace($s, '[^a-z0-9]+', '-')
+  $s = $s.Trim('-')
+  if ($s.Length -gt 60) { $s = $s.Substring(0, 60).TrimEnd('-') }
+  if (-not $s) { return 'finding' }
+  return $s
+}
+# Get-FindingType "title" -> a stable slug naming the kind of check that fired (the shared
+# schema's "finding_type"). Matches the generic template a title was built from (there are only a
+# few: "<X> is writable", "<X> is listable", ...) using a keyword from its static part, falling
+# back to ConvertTo-Slug of the whole title when nothing more specific matches, so every finding
+# still gets a reasonable, non-empty type.
+function Get-FindingType {
+  param([string]$Title)
+  if (-not $Title) { return 'finding' }
+  switch -Wildcard ($Title) {
+    'Not running as admin*'                                 { return 'not-admin' }
+    'Already running elevated*'                             { return 'running-as-admin' }
+    'UAC is disabled*'                                       { return 'uac-disabled' }
+    'UAC ConsentPromptBehaviorAdmin*'                         { return 'uac-auto-elevate' }
+    '*is a member of local Administrators*'                  { return 'user-is-local-admin' }
+    '*UAC-filtered / split token*'                            { return 'split-token-admin' }
+    'OS install date*'                                        { return 'stale-hotfix-list' }
+    'Secret-like environment variable*'                       { return 'env-secret-like' }
+    'Privilege *present but Disabled'                         { return 'privilege-disabled' }
+    'Privilege enabled:*'                                     { return 'privilege-enabled-dangerous' }
+    'Unquoted service path with space*'                       { return 'unquoted-service-path' }
+    'Unquoted service path prefix directory is writable*'     { return 'unquoted-service-path-writable-prefix' }
+    'Service binary is WRITABLE*'                             { return 'writable-service-binary' }
+    'Service binary directory is writable*'                   { return 'writable-service-directory' }
+    'Service registry key is writable*'                       { return 'service-registry-key-writable' }
+    'Service DACL grants*'                                    { return 'service-dacl-broad-write' }
+    'SCM-wide DACL grants*'                                    { return 'scm-dacl-broad-write' }
+    'Writable directory in system PATH*'                      { return 'path-hijack-writable' }
+    'Scheduled task runs a WRITABLE binary*'                   { return 'scheduled-task-writable-binary' }
+    'Scheduled task binary directory writable*'                { return 'scheduled-task-dir-writable' }
+    'Autorun registry key is writable*'                        { return 'autorun-key-writable' }
+    "Autorun entry *points at a WRITABLE binary*"              { return 'autorun-entry-writable-binary' }
+    'Startup folder is writable*'                              { return 'startup-folder-writable' }
+    'AlwaysInstallElevated is set*'                            { return 'always-install-elevated' }
+    'AlwaysInstallElevated partially set*'                     { return 'always-install-elevated-partial' }
+    'Unattended-install file present*'                         { return 'unattended-install-password' }
+    'Hive backup directory writable*'                          { return 'hive-backup-dir-writable' }
+    'Live hive file has a broad-read ACL anomaly*'             { return 'hivenightmare-acl-anomaly' }
+    'DPAPI master key*'                                        { return 'dpapi-masterkey-present' }
+    'PuTTY saved sessions*'                                    { return 'putty-sessions-present' }
+    'Saved RDP connection targets*'                             { return 'rdp-saved-targets' }
+    "Saved *.rdp file*"                                         { return 'rdp-file-username' }
+    'Wi-Fi profile*'                                            { return 'wifi-key-recoverable' }
+    'Third-party credential/config file present*'               { return 'third-party-credential-file' }
+    'Windows Credential Manager*'                               { return 'credential-manager-targets' }
+    "Windows Vault has stored*"                                 { return 'windows-vault-entries' }
+    'Group Policy Preferences cpassword*'                       { return 'gpp-cpassword' }
+    'Config file with connection-string*'                       { return 'config-file-credential-content' }
+    'PowerShell history has credential*'                        { return 'powershell-history-credentials' }
+    'AutoAdminLogon password*'                                  { return 'autologon-plaintext-password' }
+    'Top-level privileged directory is writable*'              { return 'writable-privileged-directory' }
+    'Writable application directory*'                           { return 'writable-application-directory' }
+    "Another user's profile directory is writable*"            { return 'other-user-profile-writable' }
+    "Another user's*is listable*"                               { return 'other-user-dir-listable' }
+    'Writable PATH directory*'                                  { return 'path-hijack-writable' }
+    'Registry key writable*'                                    { return 'registry-key-writable' }
+    'WDigest UseLogonCredential*'                               { return 'wdigest-plaintext-creds' }
+    'Services bound to loopback*'                               { return 'loopback-only-service' }
+    'Running driver file is writable*'                          { return 'writable-driver-file' }
+    'Third-party agent/tool installed*'                         { return 'risky-third-party-agent' }
+    'SCCM (ConfigMgr) client*'                                  { return 'sccm-client-present' }
+    "SMB share *backing path is writable*"                      { return 'smb-share-writable' }
+    'Clipboard currently contains*'                             { return 'clipboard-credential' }
+    'Print Spooler running with permissive*'                    { return 'printnightmare-policy' }
+    'Print Spooler service is running*'                         { return 'print-spooler-running' }
+    'WebClient (WebDAV*'                                        { return 'webclient-webdav-running' }
+    'WSUS configured over plain HTTP*'                          { return 'wsus-http-unsigned' }
+    'Defender exclusion path is writable*'                      { return 'defender-exclusion-writable' }
+    'No LAPS*'                                                  { return 'no-laps-detected' }
+    '*(system drive root) is writable*'                         { return 'system-drive-root-writable' }
+    'Scheduled Tasks definition folder is writable*'            { return 'tasks-folder-writable' }
+    'AppInit_DLLs is set and enabled*'                          { return 'appinit-dlls-enabled' }
+    'Loaded driver matches a known BYOVD*'                      { return 'byovd-driver-loaded' }
+    '*writable*'                                                { return 'writable-path' }
+    '*WRITABLE*'                                                { return 'writable-path' }
+    '*listable*'                                                { return 'listable-path' }
+    default                                                     { return (ConvertTo-Slug $Title) }
+  }
+}
 function Add-Finding {
   param(
     [ValidateSet('CRIT','HIGH','MED','LOW','INFO')][string]$Sev,
@@ -102,7 +231,15 @@ function Add-Finding {
   if (-not $Link) { $Link = Get-AutoLink -Title $Title -Hint $Hint }
   $key = "$Sev|$Script:Section|$Title"
   if (-not ($Script:Findings | Where-Object { $_.Key -eq $key })) {
-    [void]$Script:Findings.Add([pscustomobject]@{ Key=$key; Sev=$Sev; Section=$Script:Section; Title=$Title; Hint=$Hint; Link=$Link })
+    # cap the copy of Detail stored for -Json/-Report ("evidence") so a pathological huge blob
+    # (e.g. a directory listing with an enormous number of matches) can't blow up JSON/Markdown
+    # building - the full, uncapped $Detail is still appended to $Script:Body below for -v
+    $detailCapped = $Detail
+    if ($detailCapped -and $detailCapped.Length -gt 4000) { $detailCapped = $detailCapped.Substring(0, 4000) }
+    [void]$Script:Findings.Add([pscustomobject]@{
+      Key = $key; Sev = $Sev; Section = $Script:Section; Title = $Title; Detail = $detailCapped
+      Hint = $Hint; Link = $Link; Type = (Get-FindingType $Title)
+    })
   }
   $tag = '[' + $Sev.PadRight(4) + ']'
   [void]$Script:Body.AppendLine("  $tag $Title")
@@ -992,28 +1129,106 @@ if (-not $SummaryOnly) {
 $elapsedSec = [int]((Get-Date) - $Script:StartTime).TotalSeconds
 [void]$reportLines.Add("Done (${elapsedSec}s). Manual follow-ups: winPEAS/Seatbelt/PowerUp cross-check, accesschk.exe for ACL confirmation, WES-NG for kernel-level CVEs.")
 
-# Strip control characters (ESC, BEL, CR...) from every output line: file names, history lines,
-# registry values etc. are attacker-influenced and must not inject VT escape sequences into the
-# console (Windows Terminal / VT-enabled conhost honour them) or the saved report.
-$reportLines = @($reportLines | ForEach-Object { $_ -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '' })
-foreach ($line in $reportLines) {
-  $color = 'Gray'; $bg = $null
-  if ($line -match '^\s*\[CRIT\]') { $color = 'White'; $bg = 'DarkRed' }
-  elseif ($line -match '^\s*\[HIGH\]') { $color = 'Red' }
-  elseif ($line -match '^\s*\[MED \]') { $color = 'Yellow' }
-  elseif ($line -match '^\s*\[LOW \]') { $color = 'Cyan' }
-  elseif ($line -match '^\s*\[INFO\]') { $color = 'Green' }
-  elseif ($line -match '^\s+search:') { $color = 'DarkCyan' }
-  elseif ($line -match '^\s+->') { $color = 'DarkGray' }
-  elseif ($line -match '^ PRIORITY SUMMARY|^ FULL DETAIL') { $color = 'White'; $bg = 'DarkBlue' }
-  elseif ($line -match '^  privchk-windows') { $color = 'White'; $bg = 'DarkBlue' }
-  elseif ($line -match '^-{10,}$') { $color = 'DarkGray' }
-  elseif ($line -match '^Report-only:|^Legend:|^Done ') { $color = 'DarkGray' }
-  if ($Script:UseColor) {
-    if ($bg) { Write-Host $line -ForegroundColor $color -BackgroundColor $bg } else { Write-Host $line -ForegroundColor $color }
-  } else { Write-Output $line }
+if ($Json) {
+  # -Json: one JSON document on stdout matching the shared imhasin finding schema (schema_version
+  # "1.0") - see README.md. ConvertTo-Json (built-in, no extra module) handles all string
+  # escaping, including control characters and multi-byte/surrogate-pair text, correctly.
+  $genTs = Get-IsoTimestamp
+  $target = "$env:COMPUTERNAME"
+  # @(pipeline) - not @($variable) - is the safe idiom here: it yields a proper JSON array via
+  # ConvertTo-Json whether $ordered has zero, one, or many findings (capturing a loop's output
+  # into a variable first and wrapping that would collapse an empty result to @($null), and a
+  # single result sometimes serializes as a bare object instead of a one-element array).
+  $findingsOut = @($ordered | ForEach-Object {
+    $evidence = if ($_.Detail) { $_.Detail } else { $_.Title }
+    [ordered]@{
+      target         = $target
+      finding_type   = $_.Type
+      severity       = (Convert-Severity $_.Sev)
+      evidence       = $evidence
+      timestamp      = $genTs
+      description    = $_.Title
+      recommendation = $_.Hint
+      metadata       = [ordered]@{ section = $_.Section; reference = $_.Link }
+    }
+  })
+  $doc = [ordered]@{
+    schema_version = '1.0'
+    tool           = 'privchk-windows'
+    tool_version   = $Script:Version
+    target         = $target
+    generated_at   = $genTs
+    findings       = $findingsOut
+  }
+  $json = ConvertTo-Json -InputObject $doc -Depth 8
+  Write-Output $json
+  if ($OutFile) {
+    $json | Out-File -LiteralPath $OutFile -Encoding UTF8
+    Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
+  }
 }
-if ($OutFile) {
-  $reportLines -join "`r`n" | Out-File -LiteralPath $OutFile -Encoding UTF8
-  Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
+elseif ($Report) {
+  # -Report: Markdown findings, grouped by severity - paste-in friendly for SysReptor/Obsidian.
+  $genTs = Get-IsoTimestamp
+  $target = "$env:COMPUTERNAME"
+  $md = New-Object System.Collections.ArrayList
+  [void]$md.Add("# privchk-windows findings - $target")
+  [void]$md.Add('')
+  [void]$md.Add("_Report-only enumeration. Generated $genTs by privchk-windows v$($Script:Version) as $(whoami) (admin=$Script:IsAdmin). Severity reflects exploitability, not just 'unusual'._")
+  [void]$md.Add('')
+  [void]$md.Add("**Summary:** CRIT $($counts.CRIT) | HIGH $($counts.HIGH) | MED $($counts.MED) | LOW $($counts.LOW) | INFO $($counts.INFO)")
+  [void]$md.Add('')
+  foreach ($s in 'CRIT', 'HIGH', 'MED', 'LOW', 'INFO') {
+    $group = @($ordered | Where-Object { $_.Sev -eq $s })
+    if ($group.Count -eq 0) { continue }
+    [void]$md.Add("## $s ($($group.Count))")
+    [void]$md.Add('')
+    foreach ($f in $group) {
+      [void]$md.Add("### $($f.Title)")
+      [void]$md.Add('')
+      [void]$md.Add("- **Target:** $target")
+      [void]$md.Add("- **Section:** $($f.Section)")
+      [void]$md.Add("- **Severity:** $($f.Sev)")
+      [void]$md.Add("- **Type:** $($f.Type)")
+      if ($f.Detail) { [void]$md.Add("- **Evidence:** $($f.Detail -replace '\r?\n', ' ')") }
+      if ($f.Hint) { [void]$md.Add("- **Recommendation:** $($f.Hint)") }
+      if ($f.Link) { [void]$md.Add("- **Reference:** $($f.Link)") }
+      [void]$md.Add('')
+    }
+  }
+  # same control-character scrub as the human report below - Detail/Title/Hint are built from
+  # attacker-influenced data (file names, registry values, ...)
+  $md = @($md | ForEach-Object { $_ -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '' })
+  foreach ($line in $md) { Write-Output $line }
+  if ($OutFile) {
+    $md -join "`r`n" | Out-File -LiteralPath $OutFile -Encoding UTF8
+    Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
+  }
+}
+else {
+  # Strip control characters (ESC, BEL, CR...) from every output line: file names, history lines,
+  # registry values etc. are attacker-influenced and must not inject VT escape sequences into the
+  # console (Windows Terminal / VT-enabled conhost honour them) or the saved report.
+  $reportLines = @($reportLines | ForEach-Object { $_ -replace '[\x00-\x08\x0B-\x1F\x7F-\x9F]', '' })
+  foreach ($line in $reportLines) {
+    $color = 'Gray'; $bg = $null
+    if ($line -match '^\s*\[CRIT\]') { $color = 'White'; $bg = 'DarkRed' }
+    elseif ($line -match '^\s*\[HIGH\]') { $color = 'Red' }
+    elseif ($line -match '^\s*\[MED \]') { $color = 'Yellow' }
+    elseif ($line -match '^\s*\[LOW \]') { $color = 'Cyan' }
+    elseif ($line -match '^\s*\[INFO\]') { $color = 'Green' }
+    elseif ($line -match '^\s+search:') { $color = 'DarkCyan' }
+    elseif ($line -match '^\s+->') { $color = 'DarkGray' }
+    elseif ($line -match '^ PRIORITY SUMMARY|^ FULL DETAIL') { $color = 'White'; $bg = 'DarkBlue' }
+    elseif ($line -match '^  privchk-windows') { $color = 'White'; $bg = 'DarkBlue' }
+    elseif ($line -match '^-{10,}$') { $color = 'DarkGray' }
+    elseif ($line -match '^Report-only:|^Legend:|^Done ') { $color = 'DarkGray' }
+    if ($Script:UseColor) {
+      if ($bg) { Write-Host $line -ForegroundColor $color -BackgroundColor $bg } else { Write-Host $line -ForegroundColor $color }
+    } else { Write-Output $line }
+  }
+  if ($OutFile) {
+    $reportLines -join "`r`n" | Out-File -LiteralPath $OutFile -Encoding UTF8
+    Write-Host "[*] saved to $OutFile" -ForegroundColor DarkGray
+  }
 }

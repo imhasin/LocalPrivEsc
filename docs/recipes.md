@@ -80,6 +80,23 @@ PRIVCHK_SUDOPASS="$PW" sh privchk-linux.sh -v         # ... plus the raw sudo se
     powershell -ep bypass -f .\privchk-windows.ps1 -NoColor -OutFile report.txt
     ```
 
+## Pipe into a report or another tool
+
+=== "Linux"
+
+    ```sh
+    sh privchk-linux.sh -j | jq .                 # shared finding-schema JSON (schema_version "1.0")
+    sh privchk-linux.sh -j -o findings.json       # same, also saved to a file (0600)
+    sh privchk-linux.sh -r -o findings.md         # Markdown, paste into SysReptor/Obsidian
+    ```
+
+=== "Windows"
+
+    ```powershell
+    powershell -ep bypass -f .\privchk-windows.ps1 -Json -OutFile findings.json
+    powershell -ep bypass -f .\privchk-windows.ps1 -Report -OutFile findings.md
+    ```
+
 ## Everything, nothing truncated
 
 === "Linux"
