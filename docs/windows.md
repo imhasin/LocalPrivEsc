@@ -125,6 +125,14 @@ credential-access tooling), `netsh wlan show profile ... key=clear` (reveals a W
 very signature-able), and `-Deep`'s recursive content scan of Users/inetpub/ProgramData/
 ProgramFiles (section 5 — a burst of file-open events).
 
+## Exit codes
+
+The script has no explicit exit-code logic: it always runs to completion and exits `0`.
+PowerShell itself returns a non-zero exit code if an unknown parameter is passed (parameter
+binding fails before the script body runs) or if the session is interrupted (Ctrl-C). There
+is no `-h`/`-Help` switch — use `Get-Help .\privchk-windows.ps1 -Full` for the built-in
+comment-based help instead.
+
 ## Robustness
 
 - No `Win32_Product` (which triggers MSI repair); SysVol GPP check only on a domain-joined box.

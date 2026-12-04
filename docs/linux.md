@@ -188,6 +188,15 @@ logging/EDR, not network IDS:
   (section 5 — repeated `ps` polling every second looks like process-monitoring behaviour to an
   EDR, not a one-shot enumeration).
 
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Normal completion (run finished, or `-h`/`--help` printed usage) |
+| `1` | Could not create a working temp directory |
+| `2` | Bad arguments — unknown flag, or `-w` given a non-numeric value |
+| `130` | Interrupted (`SIGINT`/`SIGTERM`, e.g. Ctrl-C) |
+
 ## Robustness
 
 - Full-disk `find` prunes network mounts and is wrapped with `timeout`; `arp -an` avoids reverse DNS — no stalls.
