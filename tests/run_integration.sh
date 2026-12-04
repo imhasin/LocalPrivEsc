@@ -31,7 +31,7 @@ check '/etc/passwd is WRITABLE'                      "writable /etc/passwd"
 check 'Cron .*/opt/backup.sh which YOU can write'    "writable root cron script"
 check 'Inside a Docker container'                    "container detection"
 check 'CVE-2025-32463'                               "sudo chroot CVE"
-# OSCP-solve corpus: the credential/PATH blind spots that the live-lab eval exposed.
+# privesc corpus: the credential/PATH blind spots that the live-lab eval exposed.
 check 'credential-like content: /var/www/html/wordpress/wp-config.php' "PHP define() DB password in wp-config"
 check 'Credentials in a git remote URL: /var/www/dev/.git/config'      "creds in .git remote URL"
 check "Cron script /usr/local/sbin/db_backup.sh .*cleartext credential" "cleartext password in readable root cron script"

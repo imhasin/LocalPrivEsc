@@ -1,5 +1,5 @@
 #!/bin/sh
-# One block per vector; ids match ../oscp-vectors.tsv. All secrets are fake lab values.
+# One block per vector; ids match ../privesc-vectors.tsv. All secrets are fake lab values.
 set -e
 # O01 custom SUID helper calling a relative command (PATH hijack)
 cp /root/sysinfo /usr/local/bin/sysinfo && chown root:root /usr/local/bin/sysinfo && chmod 4755 /usr/local/bin/sysinfo

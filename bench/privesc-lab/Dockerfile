@@ -1,5 +1,5 @@
-# OSCP-solve lab: Ubuntu 22.04 seeded with privesc vectors taken from public OSCP-style
-# walkthroughs (see ../oscp-vectors.tsv). Build twice: VECTORS=1 (seeded) and VECTORS=0
+# Privesc lab: Ubuntu 22.04 seeded with privesc vectors taken from public
+# walkthroughs (see ../privesc-vectors.tsv). Build twice: VECTORS=1 (seeded) and VECTORS=0
 # (clean control, same packages). The container starts as root so the process-based vectors
 # (root loops, loopback listener, tmux session) are live; tools then run as 'lowpriv' via exec.
 FROM ubuntu:22.04 AS build

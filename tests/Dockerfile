@@ -17,7 +17,7 @@ RUN echo '*/5 * * * * root /opt/backup.sh' > /etc/cron.d/backup && mkdir -p /opt
     printf '#!/bin/bash\ntar czf /tmp/b.tgz /var/www 2>/dev/null\n' > /opt/backup.sh && chmod 777 /opt/backup.sh
 RUN mkdir -p /home/neel/.ssh && printf -- '-----BEGIN OPENSSH PRIVATE KEY-----\nPLACEHOLDER\n-----END OPENSSH PRIVATE KEY-----\n' > /home/neel/.ssh/id_rsa && \
     echo 'DB_PASSWORD=Sup3rSecret!' > /home/neel/.env && chmod 666 /etc/passwd
-# Extra planted vectors (OSCP-solve corpus): the credential/PATH blind spots. Fake values only.
+# Extra planted vectors (privesc corpus): the credential/PATH blind spots. Fake values only.
 # PHP define() DB password in a web config (no '=' separator - the define() comma form).
 RUN mkdir -p /var/www/html/wordpress && \
     printf "<?php\ndefine('DB_USER', 'wpuser');\ndefine('DB_PASSWORD', 'WpCfgLabPass');\n" > /var/www/html/wordpress/wp-config.php && chmod 644 /var/www/html/wordpress/wp-config.php
