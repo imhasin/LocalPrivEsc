@@ -7,7 +7,7 @@ All notable changes to privchk are recorded here. Format follows
 ## [Unreleased]
 
 ### Added (privchk-linux.sh)
-A live-lab evaluation against OSCP-style privesc writeups found privchk strong on
+A live-lab evaluation against public privesc writeups found privchk strong on
 sudo/SUID/caps/groups/sockets but blind to file-based credential discovery and PATH/process
 vectors. Closing those blind spots (all low-noise — verified no new findings on a clean control):
 - **Credentials in a `.git` remote URL** — `.git` is a directory, so the old `-type f` config
@@ -27,7 +27,7 @@ vectors. Closing those blind spots (all low-noise — verified no new findings o
   password / reset mail is a classic lab step), instead of being skipped (`own-mail-credential`).
 
 ### Added (benchmark)
-- `bench/oscp-lab/` + `bench/oscp-vectors.tsv` — the 30-vector OSCP-style live lab (Docker,
+- `bench/privesc-lab/` + `bench/privesc-vectors.tsv` — the 30-vector privesc live lab (Docker,
   seeded + clean control) used for the evaluation above; the canonical corpus for these checks.
 
 ## [2.2.0] - 2026-12-02
