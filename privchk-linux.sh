@@ -894,9 +894,11 @@ chk_services() {
     exe=$(printf '%s' "$l" | awk '{print $3}')
     case $exe in /*) [ -f "$exe" ] && wr "$exe" && finding CRIT "Root process runs a binary you can WRITE: $exe" "$l" "Replace it and wait for restart/respawn" ;; esac
     # interpreter + script
-    for a in $(printf '%s' "$l" | cut -d' ' -f4-); do
-      case $a in /*) [ -f "$a" ] && wr "$a" && finding CRIT "Root process uses a file you can WRITE: $a" "$l" "Edit and wait for/trigger reload" ;; esac
-    done
+    # set -f: process args may contain glob characters; don't expand them against the filesystem
+    ( set -f
+      for a in $(printf '%s' "$l" | cut -d' ' -f4-); do
+        case $a in /*) [ -f "$a" ] && wr "$a" && finding CRIT "Root process uses a file you can WRITE: $a" "$l" "Edit and wait for/trigger reload" ;; esac
+      done )
   done < "$T/rootps"
   # secrets on command lines
   ps -eo user=,pid=,args= 2>/dev/null | grep -i -E '(pass(word|wd)?|pwd|secret|token)[= ]|-p[ ]?[^ ]|sshpass|mysql .*-p' | grep -v -E 'grep|privchk' | show "Command lines that may contain secrets"
