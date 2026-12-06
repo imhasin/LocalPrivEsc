@@ -13,16 +13,17 @@ fail=0
 command -v python3 >/dev/null 2>&1 || { echo "SKIP: python3 not available (test-only dependency, not required by the scripts themselves)"; exit 0; }
 
 echo "[*] privchk-linux.sh -j produces schema-valid JSON on a plain run:"
-if OUT=$(sh "$ROOT/privchk-linux.sh" -j -n 2>/tmp/privchk_json_test.err); then
+ERRF=$(mktemp)
+if OUT=$(sh "$ROOT/privchk-linux.sh" -j -n 2>"$ERRF"); then
   if printf '%s\n' "$OUT" | python3 "$HERE/validate_schema.py" - privchk-linux; then
     echo "  ok"
   else
     echo "  FAIL: schema validation failed"; fail=1
   fi
 else
-  echo "  FAIL: privchk-linux.sh -j exited non-zero"; cat /tmp/privchk_json_test.err >&2; fail=1
+  echo "  FAIL: privchk-linux.sh -j exited non-zero"; cat "$ERRF" >&2; fail=1
 fi
-rm -f /tmp/privchk_json_test.err
+rm -f "$ERRF"
 
 echo "[*] privchk-linux.sh -j output has no stray non-JSON lines on stdout:"
 # section/banner lines go to stderr (checked above is combined 2>&1 only for the error path) -
