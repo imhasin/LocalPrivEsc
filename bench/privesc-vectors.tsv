@@ -1,0 +1,31 @@
+id	vector	evidence_regex
+O01	custom SUID helper calling a relative command (PATH hijack)	/usr/local/bin/sysinfo
+O02	SUID bit on stock GTFOBins binary /usr/bin/cp	-rws.*\s/usr/bin/cp\b|suid.*/usr/bin/cp\b|/usr/bin/cp\b.*suid
+O03	sudo NOPASSWD on a user-writable script	/opt/scripts/cleanup\.sh
+O04	sudo python script importing from a writable dir (library hijack)	/opt/tools
+O05	sudo wildcard argument (vi /var/www/html/*)	vi /var/www/html/\*
+O06	sudo to another user (lateral)	\(dev\) NOPASSWD: ALL
+O07	sudo runas (ALL, !root)	\(ALL, !root\)
+O08	sudo SETENV on a root script	SETENV
+O09	crontab PATH begins with a user-writable dir + relative command	PATH=/home/lowpriv|overwrite\.sh
+O10	root cron imports world-writable python module	/usr/lib/python3\.10/base64\.py
+O11	root loop runs a world-writable script (pspy-style)	/opt/hidden/run\.sh
+O13	writable /etc/update-motd.d script	/etc/update-motd\.d/00-header
+O14	lxd group membership	groups=.*\blxd\b|\(lxd\)|'lxd'
+O15	disk group membership	groups=.*\bdisk\b|\(disk\)|'disk'
+O16	adm group + creds in readable log	groups=.*\badm\b|\(adm\)|AdmLogPass2024
+O17	cap_dac_read_search on tar / cap_setuid on python	/usr/local/bin/tar.*cap_dac_read_search|python3\.10.*cap_setuid
+O18	root-only service on loopback	127\.0\.0\.1:8443|http\.server 8443
+O19	wp-config.php DB password	WpCfgPass|wordpress/wp-config\.php
+O20	credentials in .git/config remote URL	GitUrlPass99|/var/www/dev/\.git
+O21	another user's readable SSH private key	/home/dev/\.ssh/id_rsa
+O22	root tmux session on a writable socket	/\.devs/dev_sess|dev_sess
+O23	world-writable docker socket	docker\.sock
+O24	doas nopass rule	permit nopass
+O25	mail containing a password	MailPass|/var/mail/lowpriv
+O26	password in /etc/environment	EnvPass|DB_PASS=
+O28	password on a command line in a root cron script	DumpPass|db_backup\.sh
+O31	KeePass database in home	passwords\.kdbx
+O39	writable apt.conf.d + root apt-get cron	/etc/apt/apt\.conf\.d|aptupd|apt-get update
+O49	SUID binary with known-vulnerable name (screen-4.5.0)	screen-4\.5\.0
+O50	readable shadow backup	/var/backups/shadow\.bak

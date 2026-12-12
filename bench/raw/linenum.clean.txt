@@ -1,0 +1,432 @@
+
+[00;31m#########################################################[00m
+[00;31m#[00m [00;33mLocal Linux Enumeration & Privilege Escalation Script[00m [00;31m#[00m
+[00;31m#########################################################[00m
+[00;33m# www.rebootuser.com[00m
+[00;33m# version 0.982[00m
+
+[-] Debug Info
+[00;33m[+] Thorough tests = Disabled[00m
+
+
+[00;33mScan started at:
+Tue Dec  1 18:17:55 UTC 2026
+[00m
+
+[00;33m### SYSTEM ##############################################[00m
+[00;31m[-] Kernel information:[00m
+Linux 77f8068b396a 6.18.44-fc-v1045 #1 SMP PREEMPT_DYNAMIC @0 x86_64 x86_64 x86_64 GNU/Linux
+
+
+[00;31m[-] Kernel information (continued):[00m
+Linux version 6.18.44-fc-v1045 (builder@sandboxing) (gcc (GCC) 15.3.0, GNU ld (GNU Binutils) 2.46) #1 SMP PREEMPT_DYNAMIC @0
+
+
+[00;31m[-] Specific release information:[00m
+DISTRIB_ID=Ubuntu
+DISTRIB_RELEASE=22.04
+DISTRIB_CODENAME=jammy
+DISTRIB_DESCRIPTION="Ubuntu 22.04.5 LTS"
+PRETTY_NAME="Ubuntu 22.04.5 LTS"
+NAME="Ubuntu"
+VERSION_ID="22.04"
+VERSION="22.04.5 LTS (Jammy Jellyfish)"
+VERSION_CODENAME=jammy
+ID=ubuntu
+ID_LIKE=debian
+HOME_URL="https://www.ubuntu.com/"
+SUPPORT_URL="https://help.ubuntu.com/"
+BUG_REPORT_URL="https://bugs.launchpad.net/ubuntu/"
+PRIVACY_POLICY_URL="https://www.ubuntu.com/legal/terms-and-policies/privacy-policy"
+UBUNTU_CODENAME=jammy
+
+
+[00;31m[-] Hostname:[00m
+77f8068b396a
+
+
+[00;33m### USER/GROUP ##########################################[00m
+[00;31m[-] Current user/group info:[00m
+uid=1000(lowpriv) gid=1000(lowpriv) groups=1000(lowpriv)
+
+
+[00;31m[-] Users that have previously logged onto the system:[00m
+Username         Port     From             Latest
+
+
+[00;31m[-] Who else is logged on:[00m
+ 18:17:55 up 6 min,  0 users,  load average: 0.87, 0.45, 0.18
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+
+
+[00;31m[-] Group memberships:[00m
+uid=0(root) gid=0(root) groups=0(root)
+uid=1(daemon) gid=1(daemon) groups=1(daemon)
+uid=2(bin) gid=2(bin) groups=2(bin)
+uid=3(sys) gid=3(sys) groups=3(sys)
+uid=4(sync) gid=65534(nogroup) groups=65534(nogroup)
+uid=5(games) gid=60(games) groups=60(games)
+uid=6(man) gid=12(man) groups=12(man)
+uid=7(lp) gid=7(lp) groups=7(lp)
+uid=8(mail) gid=8(mail) groups=8(mail)
+uid=9(news) gid=9(news) groups=9(news)
+uid=10(uucp) gid=10(uucp) groups=10(uucp)
+uid=13(proxy) gid=13(proxy) groups=13(proxy)
+uid=33(www-data) gid=33(www-data) groups=33(www-data)
+uid=34(backup) gid=34(backup) groups=34(backup)
+uid=38(list) gid=38(list) groups=38(list)
+uid=39(irc) gid=39(irc) groups=39(irc)
+uid=41(gnats) gid=41(gnats) groups=41(gnats)
+uid=65534(nobody) gid=65534(nogroup) groups=65534(nogroup)
+uid=100(_apt) gid=65534(nogroup) groups=65534(nogroup)
+uid=101(_rpc) gid=65534(nogroup) groups=65534(nogroup)
+uid=102(statd) gid=65534(nogroup) groups=65534(nogroup)
+uid=1000(lowpriv) gid=1000(lowpriv) groups=1000(lowpriv)
+
+
+[00;31m[-] Contents of /etc/passwd:[00m
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+bin:x:2:2:bin:/bin:/usr/sbin/nologin
+sys:x:3:3:sys:/dev:/usr/sbin/nologin
+sync:x:4:65534:sync:/bin:/bin/sync
+games:x:5:60:games:/usr/games:/usr/sbin/nologin
+man:x:6:12:man:/var/cache/man:/usr/sbin/nologin
+lp:x:7:7:lp:/var/spool/lpd:/usr/sbin/nologin
+mail:x:8:8:mail:/var/mail:/usr/sbin/nologin
+news:x:9:9:news:/var/spool/news:/usr/sbin/nologin
+uucp:x:10:10:uucp:/var/spool/uucp:/usr/sbin/nologin
+proxy:x:13:13:proxy:/bin:/usr/sbin/nologin
+www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin
+backup:x:34:34:backup:/var/backups:/usr/sbin/nologin
+list:x:38:38:Mailing List Manager:/var/list:/usr/sbin/nologin
+irc:x:39:39:ircd:/run/ircd:/usr/sbin/nologin
+gnats:x:41:41:Gnats Bug-Reporting System (admin):/var/lib/gnats:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+_apt:x:100:65534::/nonexistent:/usr/sbin/nologin
+_rpc:x:101:65534::/run/rpcbind:/usr/sbin/nologin
+statd:x:102:65534::/var/lib/nfs:/usr/sbin/nologin
+lowpriv:x:1000:1000::/home/lowpriv:/bin/bash
+
+
+[00;31m[-] Super user account(s):[00m
+root
+
+
+[00;31m[-] Are permissions on /home directories lax:[00m
+total 12K
+drwxr-xr-x 1 root    root    4.0K Dec  1 18:14 .
+drwxr-xr-x 1 root    root    4.0K Dec  1 18:17 ..
+drwxr-x--- 2 lowpriv lowpriv 4.0K Dec  1 18:14 lowpriv
+
+
+[00;33m### ENVIRONMENTAL #######################################[00m
+[00;31m[-] Environment information:[00m
+HOSTNAME=77f8068b396a
+PWD=/tmp
+HOME=/home/lowpriv
+TERM=xterm
+SHLVL=0
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+DEBIAN_FRONTEND=noninteractive
+OLDPWD=/home/lowpriv
+_=/usr/bin/env
+
+
+[00;31m[-] Path information:[00m
+/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+lrwxrwxrwx 1 root root    7 Nov 14 14:04 /bin -> usr/bin
+lrwxrwxrwx 1 root root    8 Nov 14 14:04 /sbin -> usr/sbin
+drwxr-xr-x 1 root root 4096 Dec  1 18:14 /usr/bin
+drwxr-xr-x 2 root root 4096 Nov 14 14:04 /usr/local/bin
+drwxr-xr-x 2 root root 4096 Nov 14 14:11 /usr/local/sbin
+drwxr-xr-x 1 root root 4096 Dec  1 18:14 /usr/sbin
+
+
+[00;31m[-] Available shells:[00m
+# /etc/shells: valid login shells
+/bin/sh
+/bin/bash
+/usr/bin/bash
+/bin/rbash
+/usr/bin/rbash
+/usr/bin/sh
+/bin/dash
+/usr/bin/dash
+
+
+[00;31m[-] Current umask value:[00m
+0022
+u=rwx,g=rx,o=rx
+
+
+[00;31m[-] umask value as specified in /etc/login.defs:[00m
+UMASK		022
+
+
+[00;31m[-] Password and storage information:[00m
+PASS_MAX_DAYS	99999
+PASS_MIN_DAYS	0
+PASS_WARN_AGE	7
+ENCRYPT_METHOD SHA512
+
+
+[00;33m### JOBS/TASKS ##########################################[00m
+[00;31m[-] Cron jobs:[00m
+-rw-r--r-- 1 root root 1136 Mar 23  2022 /etc/crontab
+
+/etc/cron.d:
+total 16
+drwxr-xr-x 1 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rw-r--r-- 1 root root  102 Mar 23  2022 .placeholder
+-rw-r--r-- 1 root root  201 Jan  8  2022 e2scrub_all
+
+/etc/cron.daily:
+total 20
+drwxr-xr-x 1 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rw-r--r-- 1 root root  102 Mar 23  2022 .placeholder
+-rwxr-xr-x 1 root root 1478 Apr  8  2022 apt-compat
+-rwxr-xr-x 1 root root  123 Dec  5  2021 dpkg
+
+/etc/cron.hourly:
+total 12
+drwxr-xr-x 2 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rw-r--r-- 1 root root  102 Mar 23  2022 .placeholder
+
+/etc/cron.monthly:
+total 12
+drwxr-xr-x 2 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rw-r--r-- 1 root root  102 Mar 23  2022 .placeholder
+
+/etc/cron.weekly:
+total 12
+drwxr-xr-x 2 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rw-r--r-- 1 root root  102 Mar 23  2022 .placeholder
+
+
+[00;31m[-] Crontab contents:[00m
+# /etc/crontab: system-wide crontab
+# Unlike any other crontab you don't have to run the `crontab'
+# command to install the new version when you edit this file
+# and files in /etc/cron.d. These files also have username fields,
+# that none of the other crontabs do.
+
+SHELL=/bin/sh
+# You can also override PATH, but by default, newer versions inherit it from the environment
+#PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# Example of job definition:
+# .---------------- minute (0 - 59)
+# |  .------------- hour (0 - 23)
+# |  |  .---------- day of month (1 - 31)
+# |  |  |  .------- month (1 - 12) OR jan,feb,mar,apr ...
+# |  |  |  |  .---- day of week (0 - 6) (Sunday=0 or 7) OR sun,mon,tue,wed,thu,fri,sat
+# |  |  |  |  |
+# *  *  *  *  * user-name command to be executed
+17 *	* * *	root    cd / && run-parts --report /etc/cron.hourly
+25 6	* * *	root	test -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.daily )
+47 6	* * 7	root	test -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.weekly )
+52 6	1 * *	root	test -x /usr/sbin/anacron || ( cd / && run-parts --report /etc/cron.monthly )
+#
+
+
+[00;33m### NETWORKING  ##########################################[00m
+[00;31m[-] Network and IP info:[00m
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 172.17.0.2  netmask 255.255.0.0  broadcast 172.17.255.255
+        ether ca:2f:eb:d6:b5:eb  txqueuelen 0  (Ethernet)
+        RX packets 0  bytes 0 (0.0 B)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 3  bytes 126 (126.0 B)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+lo: flags=73<UP,LOOPBACK,RUNNING>  mtu 65536
+        inet 127.0.0.1  netmask 255.0.0.0
+        loop  txqueuelen 1000  (Local Loopback)
+        RX packets 0  bytes 0 (0.0 B)
+        RX errors 0  dropped 0  overruns 0  frame 0
+        TX packets 0  bytes 0 (0.0 B)
+        TX errors 0  dropped 0 overruns 0  carrier 0  collisions 0
+
+
+[00;31m[-] Nameserver(s):[00m
+nameserver 8.8.8.8
+nameserver 8.8.4.4
+
+
+[00;31m[-] Default route:[00m
+default         172.17.0.1      0.0.0.0         UG    0      0        0 eth0
+
+
+[00;31m[-] Listening TCP:[00m
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    
+
+
+[00;31m[-] Listening UDP:[00m
+Active Internet connections (only servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    
+
+
+[00;33m### SERVICES #############################################[00m
+[00;31m[-] Running processes:[00m
+USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+lowpriv        1  0.3  0.0   2900  1868 ?        Ss   18:17   0:00 sh -c cd /tmp && bash /tmp/tool.sh 
+lowpriv        8  0.0  0.0   5296  4076 ?        S    18:17   0:00 bash /tmp/tool.sh
+lowpriv        9  0.1  0.0   5296  3208 ?        S    18:17   0:00 bash /tmp/tool.sh
+lowpriv       10  0.0  0.0   2804  1628 ?        S    18:17   0:00 tee -a
+lowpriv      176  0.0  0.0   5296  2696 ?        S    18:17   0:00 bash /tmp/tool.sh
+lowpriv      177  0.0  0.0   7080  3116 ?        R    18:17   0:00 ps aux
+
+
+[00;31m[-] /etc/init.d/ binary permissions:[00m
+total 32
+drwxr-xr-x 1 root root 4096 Dec  1 18:14 .
+drwxr-xr-x 1 root root 4096 Dec  1 18:17 ..
+-rwxr-xr-x 1 root root 3062 Mar 17  2021 cron
+-rwxr-xr-x 1 root root 1748 Feb 20  2022 hwclock.sh
+-rwxr-xr-x 1 root root 5658 Oct 20  2022 nfs-common
+-rwxr-xr-x 1 root root  959 Feb 25  2022 procps
+-rwxr-xr-x 1 root root 2507 Aug 17  2021 rpcbind
+
+
+[00;31m[-] /lib/systemd/* config file permissions:[00m
+/lib/systemd/:
+total 8.0K
+drwxr-xr-x 1 root root 4.0K Dec  1 18:14 system
+drwxr-xr-x 2 root root 4.0K Dec  1 18:14 system-generators
+
+/lib/systemd/system:
+total 116K
+-rw-r--r-- 1 root root 389 Nov  2 12:56 apt-daily-upgrade.service
+-rw-r--r-- 1 root root 184 Nov  2 12:56 apt-daily-upgrade.timer
+-rw-r--r-- 1 root root 326 Nov  2 12:56 apt-daily.service
+-rw-r--r-- 1 root root 156 Nov  2 12:56 apt-daily.timer
+-rw-r--r-- 1 root root 477 Aug 19 17:43 fstrim.service
+-rw-r--r-- 1 root root 270 Aug 19 17:43 fstrim.timer
+-rw-r--r-- 1 root root 173 Sep 10  2024 motd-news.service
+-rw-r--r-- 1 root root 161 Sep 10  2024 motd-news.timer
+-rw-r--r-- 1 root root 438 Oct  9  2023 e2scrub@.service
+-rw-r--r-- 1 root root 297 Oct  9  2023 e2scrub_all.service
+-rw-r--r-- 1 root root 251 Oct  9  2023 e2scrub_all.timer
+-rw-r--r-- 1 root root 245 Oct  9  2023 e2scrub_fail@.service
+-rw-r--r-- 1 root root 553 Oct  9  2023 e2scrub_reap.service
+-rw-r--r-- 1 root root 706 Oct 20  2022 auth-rpcgss-module.service
+-rw-r--r-- 1 root root 433 Oct 20  2022 nfs-client.target
+lrwxrwxrwx 1 root root   9 Oct 20  2022 nfs-common.service -> /dev/null
+-rw-r--r-- 1 root root 222 Oct 20  2022 nfs-idmapd.service
+-rw-r--r-- 1 root root 567 Oct 20  2022 nfs-utils.service
+-rw-r--r-- 1 root root  98 Oct 20  2022 proc-fs-nfsd.mount
+-rw-r--r-- 1 root root 281 Oct 20  2022 rpc-gssd.service
+-rw-r--r-- 1 root root 383 Oct 20  2022 rpc-statd-notify.service
+-rw-r--r-- 1 root root 425 Oct 20  2022 rpc-statd.service
+-rw-r--r-- 1 root root 358 Oct 20  2022 rpc-svcgssd.service
+-rw-r--r-- 1 root root  80 Oct 20  2022 rpc_pipefs.target
+-rw-r--r-- 1 root root 191 Oct 20  2022 var-lib-nfs-rpc_pipefs.mount
+lrwxrwxrwx 1 root root  15 Feb 16  2022 portmap.service -> rpcbind.service
+-rw-r--r-- 1 root root 147 Dec  5  2021 dpkg-db-backup.service
+-rw-r--r-- 1 root root 138 Dec  5  2021 dpkg-db-backup.timer
+-rw-r--r-- 1 root root 626 Aug 17  2021 rpcbind.service
+-rw-r--r-- 1 root root 325 Aug 17  2021 rpcbind.socket
+-rw-r--r-- 1 root root 319 Mar 17  2021 cron.service
+
+/lib/systemd/system-generators:
+total 24K
+-rwxr-xr-x 1 root root 23K Oct 20  2022 rpc-pipefs-generator
+
+
+[00;33m### SOFTWARE #############################################[00m
+[00;31m[-] Sudo version:[00m
+Sudo version 1.9.9
+
+
+[00;33m### INTERESTING FILES ####################################[00m
+[00;31m[-] Useful file locations:[00m
+
+
+[00;31m[-] Can we read/write sensitive files:[00m
+-rw-r--r-- 1 root root 1066 Dec  1 18:14 /etc/passwd
+-rw-r--r-- 1 root root 492 Dec  1 18:14 /etc/group
+-rw-r--r-- 1 root root 582 Oct 15  2021 /etc/profile
+-rw-r----- 1 root shadow 583 Dec  1 18:14 /etc/shadow
+
+
+[00;31m[-] SUID files:[00m
+-rwsr-xr-x 1 root root 101048 Oct 20  2022 /usr/sbin/mount.nfs
+-rwsr-xr-x 1 root root 72072 Feb  6  2024 /usr/bin/gpasswd
+-rwsr-xr-x 1 root root 40496 Feb  6  2024 /usr/bin/newgrp
+-rwsr-xr-x 1 root root 72712 Feb  6  2024 /usr/bin/chfn
+-rwsr-xr-x 1 root root 35200 Aug 19 17:43 /usr/bin/umount
+-rwsr-xr-x 1 root root 47488 Aug 19 17:43 /usr/bin/mount
+-rwsr-xr-x 1 root root 59976 Feb  6  2024 /usr/bin/passwd
+-rwsr-xr-x 1 root root 44808 Feb  6  2024 /usr/bin/chsh
+-rwsr-xr-x 1 root root 55680 Aug 19 17:43 /usr/bin/su
+-rwsr-xr-x 1 root root 232416 Oct  6 14:05 /usr/bin/sudo
+
+
+[00;31m[-] SGID files:[00m
+-rwxr-sr-x 1 root shadow 22680 Aug 26 19:28 /usr/sbin/pam_extrausers_chkpwd
+-rwxr-sr-x 1 root shadow 26776 Aug 26 19:28 /usr/sbin/unix_chkpwd
+-rwxr-sr-x 1 root shadow 23136 Feb  6  2024 /usr/bin/expiry
+-rwxr-sr-x 1 root shadow 72184 Feb  6  2024 /usr/bin/chage
+-rwxr-sr-x 1 root crontab 39568 Mar 23  2022 /usr/bin/crontab
+
+
+[-] Can't search *.conf files as no keyword was entered
+
+[-] Can't search *.php files as no keyword was entered
+
+[-] Can't search *.log files as no keyword was entered
+
+[-] Can't search *.ini files as no keyword was entered
+
+[00;31m[-] All *.conf files in /etc (recursive 1 level):[00m
+-rw-r--r-- 1 root root 604 Sep 15  2018 /etc/deluser.conf
+-rw-r--r-- 1 root root 685 Jan  8  2022 /etc/e2scrub.conf
+-rw-r--r-- 1 root root 191 Mar 17  2022 /etc/libaudit.conf
+-rw-r--r-- 1 root root 744 Jan  8  2022 /etc/mke2fs.conf
+-rw-r--r-- 1 root root 34 Dec 16  2020 /etc/ld.so.conf
+-rw-r--r-- 1 root root 2584 Feb  3  2022 /etc/gai.conf
+-rw-r--r-- 1 root root 92 Oct 15  2021 /etc/host.conf
+-rw-r--r-- 1 root root 552 Aug 12  2020 /etc/pam.conf
+-rw-r--r-- 1 root root 265 Dec  1 18:17 /etc/resolv.conf
+-rw-r--r-- 1 root root 681 Mar 23  2022 /etc/xattr.conf
+-rw-r--r-- 1 root root 2355 Feb 25  2022 /etc/sysctl.conf
+-rw-r--r-- 1 root root 3028 Nov 14 14:04 /etc/adduser.conf
+-rw-r--r-- 1 root root 494 Dec 16  2020 /etc/nsswitch.conf
+-rw-r--r-- 1 root root 2969 Feb 20  2022 /etc/debconf.conf
+-rw-r--r-- 1 root root 1889 Feb 28  2022 /etc/request-key.conf
+-rw-r--r-- 1 root root 171 Oct 20  2022 /etc/idmapd.conf
+-rw-r--r-- 1 root root 1260 Jun 16  2020 /etc/ucf.conf
+-rw-r--r-- 1 root root 4573 Oct  6 14:05 /etc/sudo.conf
+-rw-r--r-- 1 root root 4971 Dec  1 18:14 /etc/ca-certificates.conf
+-rw-r--r-- 1 root root 1149 Oct 20  2022 /etc/nfs.conf
+-rw-r--r-- 1 root root 9390 Oct  6 14:05 /etc/sudo_logsrvd.conf
+
+
+[00;31m[-] Any interesting mail in /var/mail:[00m
+total 8
+drwxrwsr-x 2 root mail 4096 Nov 14 14:04 .
+drwxr-xr-x 1 root root 4096 Nov 14 14:11 ..
+
+
+[00;33m[+] Looks like we're in a Docker container:[00m
+9:name=systemd:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+8:pids:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+7:blkio:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+6:freezer:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+5:devices:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+4:memory:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+3:cpuset:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+2:cpuacct:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+1:cpu:/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+0::/docker/77f8068b396a92b980bd58646addf2ebe53bacb413c3896a7c614df3b82a03f0
+-rwxr-xr-x 1 root root 0 Dec  1 18:17 /.dockerenv
+
+
+[00;33m### SCAN COMPLETE ####################################[00m

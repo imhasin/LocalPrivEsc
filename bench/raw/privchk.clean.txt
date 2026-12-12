@@ -1,0 +1,48 @@
+----------------------------------------------------------------------
+  privchk-linux v2.1  -  lowpriv@8fa2368f0e58  -  Tue Dec  1 18:16:58 UTC 2026  
+----------------------------------------------------------------------
+Report-only: nothing was modified or exploited. Severity = how directly usable the finding is.
+Legend: [CRIT] near-certain  [HIGH] strong lead  [MED ] worth a look  [LOW ] context  [INFO] fact  (underlined) link to copy out
+
+ PRIORITY SUMMARY   CRIT 3 | HIGH 3 | MED 8 | LOW 1 | INFO 2 
+----------------------------------------------------------------------
+[CRIT] 6. systemd units, init scripts & running processes: systemd unit /etc/systemd/system/sudo.service is WRITABLE
+        -> Change ExecStart=; restart (sudo systemctl restart ...) or wait for reboot/timer
+[CRIT] 6. systemd units, init scripts & running processes: systemd unit /lib/systemd/system/nfs-common.service is WRITABLE
+        -> Change ExecStart=; restart (sudo systemctl restart ...) or wait for reboot/timer
+[CRIT] 6. systemd units, init scripts & running processes: systemd unit /usr/lib/systemd/system/nfs-common.service is WRITABLE
+        -> Change ExecStart=; restart (sudo systemctl restart ...) or wait for reboot/timer
+[HIGH] 4. Sensitive files & permissions: Backup of account DB readable: /etc/passwd-
+        -> Backups are often world-readable even when /etc/shadow is not
+[HIGH] 4. Sensitive files & permissions: pam_permit.so present in /etc/pam.d/common-auth (always succeeds)
+        -> If this stack is actually consulted, auth for this service is bypassed entirely - confirm it's not commented out
+[HIGH] 11. Advanced / edge-case checks (kernel abuse surfaces, extra CVEs): sudo 1.9.9 in sudoedit arbitrary-file range (CVE-2023-22809: 1.8.0 - 1.9.12p1)
+        -> If sudoedit/sudo -e is permitted: EDITOR='vi -- /etc/shadow' sudoedit <allowed file> adds extra lines the editor opens as root
+           search: https://nvd.nist.gov/vuln/detail/CVE-2023-22809
+[MED ] 1. System, identity, kernel: Secret-like environment variables present
+        -> Try them as passwords for other users / services
+[MED ] 3. SUID / SGID binaries & capabilities: SGID /usr/sbin/pam_extrausers_chkpwd with group 'shadow'
+        -> Group 'shadow' grants special read/write rights
+[MED ] 3. SUID / SGID binaries & capabilities: SUID /usr/bin/umount (owner root) is a GTFOBins binary (umount)
+        -> https://gtfobins.github.io/gtfobins/umount/#suid  e.g. /usr/bin/umount -p / file read-write / shell
+[MED ] 3. SUID / SGID binaries & capabilities: SUID /usr/bin/mount (owner root) is a GTFOBins binary (mount)
+        -> https://gtfobins.github.io/gtfobins/mount/#suid  e.g. /usr/bin/mount -p / file read-write / shell
+[MED ] 4. Sensitive files & permissions: PAM nullok in /etc/pam.d/common-auth (empty passwords may be accepted)
+        -> Try logging in / su-ing as accounts with an empty password field in /etc/shadow (see the passwd/shadow findings above)
+[MED ] 5. Cron, timers & scheduled execution: Wildcard (*) in cron command (/etc/cron.d/e2scrub_all)
+        -> Check whether file names in that dir are attacker-controllable
+[MED ] 5. Cron, timers & scheduled execution: Wildcard (*) in cron command (/etc/crontab)
+        -> Check whether file names in that dir are attacker-controllable
+[MED ] 9. Containers, virtualisation & cloud: PID 1 environment readable
+        -> cat /proc/1/environ | tr '\0' '\n'
+[LOW ] 1. System, identity, kernel: Ubuntu + overlayfs + unprivileged user namespaces allowed (precondition for GameOver(lay), CVE-2023-2640/CVE-2023-32629)
+        -> Exploitability is Ubuntu-kernel-ABI-specific, not a clean version range - confirm with 'apt changelog linux-image-$(uname -r)' / Ubuntu security notices before relying on it; mitigation is kernel.unprivileged_userns_clone=0
+           search: https://nvd.nist.gov/vuln/detail/CVE-2023-2640
+[INFO] 2. Sudo / doas rights: sudo -l needs a password
+        -> Retry with known creds: PRIVCHK_SUDOPASS=... sh privchk-linux.sh  (or run 'sudo -l' by hand)
+[INFO] 9. Containers, virtualisation & cloud: Inside a Docker container (/.dockerenv)
+        -> Escape paths: privileged mode, docker.sock mount, host mounts, CAP_SYS_ADMIN, cgroup release_agent
+
+(run with -v to also print the full per-section detail / raw enumeration)
+----------------------------------------------------------------------
+Done (1s). Manual follow-ups: sudo -l with creds, linpeas/lse for cross-check, pspy for processes, GTFOBins/searchsploit.
